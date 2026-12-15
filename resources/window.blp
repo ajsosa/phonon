@@ -1,0 +1,18 @@
+using Gtk 4.0;
+using Adw 1;
+
+template $PhonosWindow: Adw.ApplicationWindow {
+  width-request: 600;
+  height-request: 400;
+
+  WindowHandle {
+    Adw.ToastOverlay {
+      Adw.ToolbarView {
+        [top]
+        Adw.HeaderBar {
+          
+        }
+      }
+    }
+  }
+}
