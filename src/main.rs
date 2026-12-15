@@ -1,4 +1,5 @@
 mod window;
+mod artist_list;
 
 use gtk::{
     gio::prelude::{ApplicationExt, ApplicationExtManual},

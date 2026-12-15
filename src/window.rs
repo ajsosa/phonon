@@ -2,6 +2,8 @@ use adw::gdk::Display;
 use gio::glib::subclass::types::ObjectSubclassIsExt;
 use gtk::{gio, glib, prelude::*};
 
+use crate::artist_list::ArtistList;
+
 mod imp {
     use adw::subclass::application_window::AdwApplicationWindowImpl;
     use glib::subclass::{InitializingObject, object::ObjectImpl, types::ObjectSubclass};
@@ -29,7 +31,7 @@ mod imp {
 
     #[glib::object_subclass()]
     impl ObjectSubclass for Window {
-        const NAME: &'static str = "PhonosWindow";
+        const NAME: &'static str = "PhononWindow";
         type Type = super::Window;
         type ParentType = adw::ApplicationWindow;
 
@@ -84,6 +86,9 @@ impl Window {
         if get_display_failed {
             eprintln!("Failed to load app theme");
         }
+
+        let artist_list = ArtistList::new();
+        win.imp().split_view.set_sidebar(Some(&artist_list));
 
         win
     }
