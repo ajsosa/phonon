@@ -1,8 +1,15 @@
 use adw::gdk::Display;
 use gio::glib::subclass::types::ObjectSubclassIsExt;
-use gtk::{gio, glib, prelude::*};
+use gtk::{
+    gio,
+    glib::{self, clone},
+    prelude::*,
+};
 
 use crate::artist_list::ArtistList;
+
+const WELCOME_PAGE: &str = "welcome";
+const LOADING_PAGE: &str = "loading";
 
 mod imp {
     use adw::subclass::application_window::AdwApplicationWindowImpl;
@@ -21,11 +28,15 @@ mod imp {
     #[template(file = "resources/window.blp")]
     pub struct Window {
         #[template_child]
+        pub app_stack: TemplateChild<adw::ViewStack>,
+        #[template_child]
         pub toast_overlay: TemplateChild<adw::ToastOverlay>,
         #[template_child]
         pub overlay: TemplateChild<gtk::Overlay>,
         #[template_child]
         pub split_view: TemplateChild<adw::OverlaySplitView>,
+        #[template_child]
+        pub folder_button: TemplateChild<gtk::Button>,
         pub provider: gtk::CssProvider,
     }
 
@@ -90,6 +101,48 @@ impl Window {
         let artist_list = ArtistList::new();
         win.imp().split_view.set_sidebar(Some(&artist_list));
 
+        win.imp().app_stack.set_visible_child_name(WELCOME_PAGE);
+
+        win.imp().folder_button.connect_clicked(clone!(
+            #[weak]
+            win,
+            move |_| {
+                select_folder(win);
+            }
+        ));
+
         win
     }
+}
+
+fn select_folder(win: Window) {
+    let dialog = gtk::FileDialog::new();
+    dialog.set_title("Select a must directory");
+
+    let home_path = glib::home_dir();
+    let home_folder = gio::File::for_path(home_path);
+    dialog.set_initial_folder(Some(&home_folder));
+    dialog.select_folder(
+        Some(&win),
+        None::<&gio::Cancellable>,
+        clone!(
+            #[weak]
+            win,
+            move |dir| {
+                match dir {
+                    Ok(d) => {
+                        if let Some(_path) = d.path() {
+                            win.imp().app_stack.set_visible_child_name(LOADING_PAGE);
+                            //win.teardown();
+                            //win.queue_load_music(path);
+                        } else {
+                            win.imp().app_stack.set_visible_child_name(WELCOME_PAGE);
+                            eprint!("Failed to unwrap directory path");
+                        }
+                    }
+                    Err(e) => eprintln!("Failed to select directory: {}", e),
+                }
+            }
+        ),
+    );
 }

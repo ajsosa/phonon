@@ -1,5 +1,80 @@
 using Gtk 4.0;
 using Adw 1;
+// Welcome view
+Adw.ToolbarView welcome_view {
+  [top]
+  Adw.HeaderBar {
+    valign: start;
+    vexpand: true;
+
+    title-widget: Label {};
+  }
+
+  Box {
+    orientation: vertical;
+    spacing: 0;
+    hexpand: true;
+    vexpand: true;
+    valign: center;
+    halign: center;
+
+    Image welcome_logo {
+      name: "welcome_logo";
+      icon-name: "audio-headphones-symbolic";
+      pixel-size: 180;
+      margin-bottom: 50;
+    }
+
+    Button folder_button {
+      name: "folder_button";
+      label: _("Open Directory");
+      valign: center;
+      halign: center;
+
+      styles [
+        "pill",
+        "suggested-action",
+      ]
+    }
+  }
+}
+
+// Loading view
+Adw.ToolbarView loading_view {
+  [top]
+  Adw.HeaderBar {
+    valign: start;
+    vexpand: true;
+
+    title-widget: Label {};
+  }
+
+  Adw.Bin {
+    Adw.Spinner {
+      valign: center;
+      halign: center;
+      hexpand: true;
+      vexpand: true;
+      height-request: 128;
+      width-request: 128;
+    }
+  }
+}
+
+// Main view
+Adw.Bin main_box {
+  name: "main";
+
+  Overlay overlay {
+    Adw.OverlaySplitView split_view {
+      name: "split_view";
+      max-sidebar-width: 330.0;
+      sidebar-width-fraction: 0.4;
+      pin-sidebar: false;
+      enable-hide-gesture: false;
+    }
+  }
+}
 
 template $PhononWindow: Adw.ApplicationWindow {
   width-request: 600;
@@ -7,14 +82,29 @@ template $PhononWindow: Adw.ApplicationWindow {
 
   WindowHandle {
     Adw.ToastOverlay toast_overlay {
-      Overlay overlay {
-        Adw.OverlaySplitView split_view {
-          content: Adw.ToolbarView {
-            [top]
-            Adw.HeaderBar {
-              
-            }
-          };
+      Adw.ViewStack app_stack {
+        enable-transitions: true;
+        transition-duration: 800;
+
+        [child]
+        Adw.ViewStackPage main_page {
+          name: "main";
+          title: _("main");
+          child: main_box;
+        }
+
+        [child]
+        Adw.ViewStackPage loading_page {
+          name: "loading";
+          title: _("loading");
+          child: loading_view;
+        }
+
+        [child]
+        Adw.ViewStackPage welcome_page {
+          name: "welcome";
+          title: _("welcome");
+          child: welcome_view;
         }
       }
     }

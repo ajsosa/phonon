@@ -1,13 +1,15 @@
 using Gtk 4.0;
 using Adw 1;
 
-template $PhononArtistList : Box {
-  orientation: vertical;  
-  
+template $PhononArtistList: Box {
+  orientation: vertical;
+
   Adw.ToolbarView {
     [top]
     Adw.HeaderBar {
-      
+      title-widget: Label {
+        label: _("Artists");
+      };
     }
   }
 }
