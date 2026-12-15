@@ -5,18 +5,25 @@ use gtk::{gio, glib, prelude::*};
 mod imp {
     use adw::subclass::application_window::AdwApplicationWindowImpl;
     use glib::subclass::{InitializingObject, object::ObjectImpl, types::ObjectSubclass};
+    use gtk::TemplateChild;
     use gtk::subclass::{prelude::ApplicationWindowImpl, widget::WidgetImpl, window::WindowImpl};
     use gtk::{
         glib,
         subclass::{
             prelude::ObjectImplExt,
-            widget::{CompositeTemplateClass, CompositeTemplateInitializingExt},
+            widget::{CompositeTemplateClass, CompositeTemplateInitializingExt, WidgetClassExt},
         },
     };
 
     #[derive(gtk::CompositeTemplate, Default)]
     #[template(file = "resources/window.blp")]
     pub struct Window {
+        #[template_child]
+        pub toast_overlay: TemplateChild<adw::ToastOverlay>,
+        #[template_child]
+        pub overlay: TemplateChild<gtk::Overlay>,
+        #[template_child]
+        pub split_view: TemplateChild<adw::OverlaySplitView>,
         pub provider: gtk::CssProvider,
     }
 

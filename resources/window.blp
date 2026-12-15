@@ -6,11 +6,15 @@ template $PhonosWindow: Adw.ApplicationWindow {
   height-request: 400;
 
   WindowHandle {
-    Adw.ToastOverlay {
-      Adw.ToolbarView {
-        [top]
-        Adw.HeaderBar {
-          
+    Adw.ToastOverlay toast_overlay {
+      Overlay overlay {
+        Adw.OverlaySplitView split_view {
+          content: Adw.ToolbarView {
+            [top]
+            Adw.HeaderBar {
+              
+            }
+          };
         }
       }
     }
