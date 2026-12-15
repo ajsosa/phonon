@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use adw::gdk::Display;
 use gio::glib::subclass::types::ObjectSubclassIsExt;
 use gtk::{
@@ -5,8 +7,13 @@ use gtk::{
     glib::{self, clone},
     prelude::*,
 };
+use std::thread;
 
-use crate::artist_list::ArtistList;
+use crate::{
+    artist_list::ArtistList,
+    models::{MusicLibrary, MusicLoadError},
+    music_loading::collect_songs,
+};
 
 const WELCOME_PAGE: &str = "welcome";
 const LOADING_PAGE: &str = "loading";
@@ -113,6 +120,69 @@ impl Window {
 
         win
     }
+
+    pub fn queue_load_music(&self, path: PathBuf) {
+        let (sender, receiver) = async_channel::unbounded::<Option<MusicLibrary>>();
+
+        // let path_copy = path.clone();
+        glib::spawn_future_local(clone!(
+            #[weak(rename_to = win)]
+            self,
+            async move {
+                while let Ok(msg) = receiver.recv().await {
+                    match msg {
+                        Some(_music_lib) => match win.load_music_done() {
+                            Ok(_) => {}
+                            Err(e) => {
+                                match e {
+                                    MusicLoadError::NoSongsFound => {
+                                        eprintln!("No songs found");
+                                        win.fire_toast("No songs found");
+                                    }
+                                    _ => {
+                                        eprintln!("{}", e);
+                                        win.fire_toast("Music loading failed!");
+                                    }
+                                }
+                                win.imp().app_stack.set_visible_child_name("welcome");
+                            }
+                        },
+                        None => {
+                            eprintln!("Failed to load music library");
+                            win.load_music_failed();
+                        }
+                    }
+                }
+            }
+        ));
+
+        thread::spawn(move || {
+            let music_lib = match collect_songs(path) {
+                Ok(m) => m,
+                Err(err) => {
+                    eprintln!("collect_songs error: {}", err);
+                    let _ = sender.send_blocking(None);
+                    return;
+                }
+            };
+            let _ = sender.send_blocking(Some(music_lib));
+        });
+    }
+
+    fn load_music_done(&self) -> Result<(), MusicLoadError> {
+        self.imp().app_stack.set_visible_child_name("main");
+        Ok(())
+    }
+
+    fn load_music_failed(&self) {
+        self.fire_toast("Failed to load music library!");
+        self.imp().app_stack.set_visible_child_name("welcome");
+    }
+
+    pub fn fire_toast(&self, text: &str) {
+        let toast = adw::Toast::new(text);
+        self.imp().toast_overlay.add_toast(toast);
+    }
 }
 
 fn select_folder(win: Window) {
@@ -131,10 +201,10 @@ fn select_folder(win: Window) {
             move |dir| {
                 match dir {
                     Ok(d) => {
-                        if let Some(_path) = d.path() {
+                        if let Some(path) = d.path() {
                             win.imp().app_stack.set_visible_child_name(LOADING_PAGE);
                             //win.teardown();
-                            //win.queue_load_music(path);
+                            win.queue_load_music(path);
                         } else {
                             win.imp().app_stack.set_visible_child_name(WELCOME_PAGE);
                             eprint!("Failed to unwrap directory path");

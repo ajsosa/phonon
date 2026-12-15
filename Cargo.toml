@@ -8,3 +8,10 @@ adw = { version = "0.9.2", package = "libadwaita", features = ["v1_9"] }
 gtk = { version = "0.11.4", package = "gtk4", features = ["v4_22", "blueprint"] }
 gstreamer = "0.25.3"
 gstreamer-play = "0.25.0"
+async-channel = "2.5.0"
+fast_image_resize = "6.0.0"
+sha2 = "0.11.0"
+url = "2.5.8"
+lofty = "0.25.0"
+image = "0.25.10"
+color-thief = "0.2.2"
