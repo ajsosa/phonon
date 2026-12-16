@@ -1,4 +1,6 @@
 use gtk::glib;
+use gtk::glib::object::Cast;
+use gtk::glib::subclass::types::ObjectSubclassIsExt;
 use gtk::glib::value::{ValueTypeMismatchError, ValueTypeMismatchOrNoneError};
 use gtk::prelude::WidgetExt;
 use std::cmp::max;
@@ -6,8 +8,12 @@ use std::time::{Duration, Instant};
 use std::{cell::RefCell, rc::Rc};
 
 use crate::models::FadeState;
+use crate::window::Window;
 
 const PLAYING_IMAGE_FADE_DURATION_MS: u64 = 200;
+
+const COVER: &str = "cover";
+const NO_COVER: &str = "no-cover";
 
 pub fn animate_opacity(
     widget: gtk::Image,
@@ -69,4 +75,25 @@ pub fn print_gobject_prop_set_err_or_none(
     e: ValueTypeMismatchOrNoneError<ValueTypeMismatchError>,
 ) {
     eprintln!("error setting property {} on {}: {}", prop, obj, e);
+}
+
+pub fn set_cover_art_on_stack(win: &Window, cover_stack: &gtk::Stack, hash: &str) {
+    if let Some(music_lib) = win.imp().music_library.borrow().as_ref()
+        && let Some(covers) = music_lib.covers.as_ref()
+    {
+        let cover = covers.get(hash);
+        cover_stack.set_visible_child_name(NO_COVER);
+
+        if let Some(c) = cover {
+            cover_stack.set_visible_child_name(COVER);
+            if let Some(image) = cover_stack
+                .visible_child()
+                .and_then(|child| child.dynamic_cast::<gtk::Image>().ok())
+            {
+                image.set_paintable(Some(&c.texture));
+            } else {
+                cover_stack.set_visible_child_name(NO_COVER);
+            }
+        }
+    }
 }

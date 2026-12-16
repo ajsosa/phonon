@@ -1,0 +1,61 @@
+using Gtk 4.0;
+using Adw 1;
+
+Image cover_image {
+  name: "cover";
+  overflow: hidden;
+  pixel-size: 200;
+
+  accessibility {
+    label: "Album cover art";
+  }
+
+  styles [
+    "card",
+  ]
+}
+
+Image no_cover_image {
+  name: "no-cover";
+  icon-name: "audio-x-generic-symbolic";
+
+  styles [
+    "card",
+    "dim-label",
+  ]
+
+  overflow: hidden;
+  pixel-size: 64;
+
+  accessibility {
+    label: "Empty album cover art";
+  }
+}
+
+template $AlbumItem : Box {
+  orientation: horizontal;
+  spacing: 20;
+
+  // Album cover
+  Adw.Bin {
+    margin-start: 10;
+    halign: start;
+    valign: start;
+    overflow: hidden;
+    styles ["cover"]
+
+    Stack cover_stack {
+      [child]
+      StackPage {
+        name: "cover";
+        child: cover_image;
+      }
+
+      [child]
+      StackPage {
+        name: "no-cover";
+        child: no_cover_image;
+      }
+    }
+  }
+}

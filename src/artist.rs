@@ -1,3 +1,4 @@
+use crate::album::AlbumObj;
 use crate::models::Artist;
 use crate::utils::animate_opacity;
 use adw::subclass::prelude::*;
@@ -12,7 +13,10 @@ const ARTIST_OBJ: &str = "ArtistObj";
 
 mod imp {
     use super::*;
-    use crate::utils::{print_gobject_prop_set_err, print_gobject_prop_set_err_or_none};
+    use crate::{
+        album::AlbumObj,
+        utils::{print_gobject_prop_set_err, print_gobject_prop_set_err_or_none},
+    };
     use gtk::prelude::ToValue;
     use std::rc::Rc;
 
@@ -40,6 +44,7 @@ mod imp {
         pub artist_name: RefCell<String>,
         pub cover_hash: RefCell<String>,
         pub album_count: Cell<u32>,
+        pub albums: RefCell<Vec<AlbumObj>>,
         pub active: Cell<bool>,
         pub opacity: Cell<f32>,
         pub opacity_binding: RefCell<Option<glib::Binding>>,
@@ -53,6 +58,7 @@ mod imp {
                 index: Cell::new(0),
                 artist_name: RefCell::new(String::new()),
                 cover_hash: RefCell::new(String::new()),
+                albums: RefCell::new(vec![]),
                 album_count: Cell::new(0),
                 active: Cell::new(false),
                 opacity: Cell::new(0.0),
@@ -198,5 +204,13 @@ impl ArtistObj {
 
     pub fn get_playing_image(&self) -> Option<gtk::Image> {
         self.imp().playing_image.borrow().clone()
+    }
+
+    pub fn add_album(&self, album: AlbumObj) {
+        self.imp().albums.borrow_mut().push(album);
+    }
+
+    pub fn get_albums(&self) -> Vec<AlbumObj> {
+        self.imp().albums.borrow().to_vec()
     }
 }

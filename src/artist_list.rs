@@ -1,5 +1,6 @@
 use adw::prelude::BinExt;
-use gtk::prelude::WidgetExt;
+use gtk::gio::prelude::ListModelExt;
+use gtk::prelude::{ListBoxRowExt, WidgetExt};
 use gtk::subclass::prelude::ObjectSubclassIsExt;
 use gtk::{
     gio,
@@ -7,10 +8,8 @@ use gtk::{
 };
 
 use crate::models::MusicLoadError;
+use crate::utils::set_cover_art_on_stack;
 use crate::{artist::ArtistObj, smooth_scrolled_window::SmoothScrolledWindow, window::Window};
-
-const COVER: &str = "cover";
-const NO_COVER: &str = "no-cover";
 
 mod imp {
     use std::cell::{OnceCell, RefCell};
@@ -192,9 +191,14 @@ fn setup_artist_list(win: &Window, artist_list: &ArtistList) -> SmoothScrolledWi
         #[weak(rename_to = store)]
         lmt,
         #[weak]
-        artist_list,
-        move |_list, _row| {
-            println!("artist clicked");
+        win,
+        move |_list, row| {
+            let index = row.index() as u32;
+            let artist_cast = store
+                .item(index)
+                .and_then(|a| a.dynamic_cast::<ArtistObj>().ok());
+            let artist = artist_cast.expect("Artist object should be a ArtistObject");
+            win.artist_clicked(artist);
         }
     ));
 
@@ -222,25 +226,4 @@ fn setup_artist_list(win: &Window, artist_list: &ArtistList) -> SmoothScrolledWi
         .set_child(Some(&scroll.clone()));
 
     scroll
-}
-
-fn set_cover_art_on_stack(win: &Window, cover_stack: &gtk::Stack, hash: &str) {
-    if let Some(music_lib) = win.imp().music_library.borrow().as_ref()
-        && let Some(covers) = music_lib.covers.as_ref()
-    {
-        let cover = covers.get(hash);
-        cover_stack.set_visible_child_name(NO_COVER);
-
-        if let Some(c) = cover {
-            cover_stack.set_visible_child_name(COVER);
-            if let Some(image) = cover_stack
-                .visible_child()
-                .and_then(|child| child.dynamic_cast::<gtk::Image>().ok())
-            {
-                image.set_paintable(Some(&c.texture));
-            } else {
-                cover_stack.set_visible_child_name(NO_COVER);
-            }
-        }
-    }
 }

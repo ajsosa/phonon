@@ -1,11 +1,13 @@
-mod artist_list;
-mod window;
-mod music_loading;
-mod models;
-mod smooth_scrolled_window;
+mod album;
+mod album_item;
 mod artist;
-mod utils;
+mod artist_list;
 mod discography_view;
+mod models;
+mod music_loading;
+mod smooth_scrolled_window;
+mod utils;
+mod window;
 
 use gtk::{
     gio::prelude::{ApplicationExt, ApplicationExtManual},

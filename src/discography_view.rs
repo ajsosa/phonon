@@ -1,17 +1,46 @@
-use gtk::glib;
+use gtk::{
+    gio,
+    glib::{self, clone, object::Cast, subclass::types::ObjectSubclassIsExt},
+    prelude::BoxExt,
+};
+
+use crate::{
+    album::AlbumObj, album_item::AlbumItem, smooth_scrolled_window::SmoothScrolledWindow,
+    utils::set_cover_art_on_stack, window::Window,
+};
 
 mod imp {
-    use gtk::{
-        TemplateChild, glib::{
-            self, subclass::{object::{ObjectImpl, ObjectImplExt}, types::ObjectSubclass},
-        }, subclass::{box_::BoxImpl, widget::{CompositeTemplateClass, CompositeTemplateInitializingExt as _, WidgetImpl}},
-    };
-    use gtk::subclass::prelude::WidgetClassExt;
+    use std::cell::RefCell;
 
-    #[derive(gtk::CompositeTemplate, Default)]
+    use gtk::gio;
+    use gtk::{
+        glib::{
+            self,
+            subclass::{
+                object::{ObjectImpl, ObjectImplExt},
+                types::ObjectSubclass,
+            },
+        },
+        subclass::{
+            box_::BoxImpl,
+            widget::{CompositeTemplateClass, CompositeTemplateInitializingExt as _, WidgetImpl},
+        },
+    };
+
+    use crate::album::AlbumObj;
+
+    #[derive(gtk::CompositeTemplate)]
     #[template(file = "resources/discography_view.blp")]
     pub struct DiscographyView {
+        pub disc_store: RefCell<gio::ListStore>,
+    }
 
+    impl Default for DiscographyView {
+        fn default() -> Self {
+            Self {
+                disc_store: RefCell::new(gio::ListStore::new::<AlbumObj>()),
+            }
+        }
     }
 
     #[glib::object_subclass]
@@ -45,7 +74,56 @@ glib::wrapper! {
 }
 
 impl DiscographyView {
-    pub fn new() -> Self {
-        glib::Object::builder::<DiscographyView>().build()
+    pub fn new(win: &Window) -> Self {
+        let dv = glib::Object::builder::<DiscographyView>().build();
+
+        let scroll = SmoothScrolledWindow::new();
+        let scroll_inner = scroll.inner().clone();
+        let disc_store = gio::ListStore::new::<AlbumObj>();
+        let list_box = gtk::ListBox::new();
+        list_box.set_selection_mode(gtk::SelectionMode::None);
+
+        let factory = clone!(
+            #[weak]
+            win,
+            #[upgrade_or_else]
+            || gtk::Box::new(gtk::Orientation::Horizontal, 0).upcast::<gtk::Widget>(),
+            move |item: &glib::Object| -> gtk::Widget {
+                let artist = item
+                    .downcast_ref::<AlbumObj>()
+                    .expect("Factory item should be an AlbumObj");
+
+                let entry: AlbumItem = glib::Object::builder().build();
+                let imp = entry.imp();
+                let cover_stack = imp.cover_stack.get();
+                set_cover_art_on_stack(&win, &cover_stack, artist.cover_hash().as_str());
+
+                gtk::ListBoxRow::builder()
+                    .activatable(false)
+                    .selectable(false)
+                    .focusable(false) // Prevents keyboard focus ring on the row wrapper
+                    .child(&entry)
+                    .build()
+                    .upcast::<gtk::Widget>()
+                // entry.upcast()
+            }
+        );
+        list_box.bind_model(Some(&disc_store), factory);
+
+        scroll_inner.set_child(Some(&list_box));
+
+        dv.imp().disc_store.replace(disc_store);
+        dv.append(&scroll);
+        dv
+    }
+
+    pub fn set_albums(&self, albums: &[AlbumObj]) {
+        for album in albums.iter() {
+            self.imp().disc_store.borrow().append(album);
+        }
+    }
+
+    pub fn clear(&self) {
+        self.imp().disc_store.borrow_mut().remove_all();
     }
 }

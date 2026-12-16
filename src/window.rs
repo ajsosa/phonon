@@ -10,7 +10,12 @@ use gtk::{
 use std::thread;
 
 use crate::{
-    artist::ArtistObj, artist_list::ArtistList, discography_view::{self, DiscographyView}, models::{MusicLibrary, MusicLoadError}, music_loading::collect_songs,
+    album::AlbumObj,
+    artist::ArtistObj,
+    artist_list::ArtistList,
+    discography_view::DiscographyView,
+    models::{MusicLibrary, MusicLoadError},
+    music_loading::collect_songs,
 };
 
 const WELCOME_PAGE: &str = "welcome";
@@ -32,6 +37,7 @@ mod imp {
     };
 
     use crate::artist_list::ArtistList;
+    use crate::discography_view::DiscographyView;
     use crate::models::MusicLibrary;
 
     #[derive(gtk::CompositeTemplate, Default)]
@@ -54,6 +60,7 @@ mod imp {
         pub provider: gtk::CssProvider,
         pub music_library: RefCell<Option<MusicLibrary>>,
         pub artist_list: OnceCell<ArtistList>,
+        pub disc_view: OnceCell<DiscographyView>,
     }
 
     #[glib::object_subclass()]
@@ -117,8 +124,12 @@ impl Window {
         let artist_list = ArtistList::new(&win);
         win.imp().split_view.set_sidebar(Some(&artist_list));
 
-        let discography_view = DiscographyView::new();
+        let discography_view = DiscographyView::new(&win);
         win.imp().main_toolbar.set_content(Some(&discography_view));
+        win.imp()
+            .disc_view
+            .set(discography_view)
+            .expect("Failed to set OnceCell for DiscographyView");
 
         win.imp().app_stack.set_visible_child_name(WELCOME_PAGE);
 
@@ -136,6 +147,16 @@ impl Window {
         ));
 
         win
+    }
+
+    pub fn artist_clicked(&self, artist: ArtistObj) {
+        self.imp()
+            .main_title
+            .set_label(artist.artist_name().as_str());
+        if let Some(view) = self.imp().disc_view.get() {
+            view.clear();
+            view.set_albums(&artist.get_albums());
+        }
     }
 
     pub fn queue_load_music(&self, path: PathBuf) {
@@ -164,6 +185,20 @@ impl Window {
 
                             for artist in artists.iter() {
                                 let artist_obj = ArtistObj::from_model(artist);
+
+                                let albums = match artist.albums_ordered.as_ref() {
+                                    Some(a) => a,
+                                    None => {
+                                        eprintln!("Failed to load albums for artist {}", artist);
+                                        continue;
+                                    }
+                                };
+
+                                for album in albums.iter() {
+                                    let album_obj = AlbumObj::from_model(album);
+                                    artist_obj.add_album(album_obj);
+                                }
+
                                 artist_objs.push(artist_obj);
                             }
 
