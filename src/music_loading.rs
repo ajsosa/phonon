@@ -20,6 +20,10 @@ use url::Url;
 
 const IMAGE_CACHE_SIZE: u32 = 200;
 
+const UNKNOWN_ARTIST: &str = "Unknown Artist";
+const UNKNOWN_ALBUM: &str = "Unknown Album";
+const UNKNOWN_SONG: &str = "Unknown Song";
+
 // TODO: Cleanup error handling
 // TODO: Change directory to phonon and make getting cache flatpak friendly
 pub fn collect_songs(music_dir: PathBuf) -> Result<MusicLibrary, Box<dyn Error>> {
@@ -231,8 +235,8 @@ fn walk_collect_songs(
         let mut album_artist = metadata.album_artist;
         if artist_name.is_empty() {
             if album_artist.is_empty() {
-                artist_name = "Unknown Artist".to_string();
-                album_artist = "Unknown Artist".to_string();
+                artist_name = UNKNOWN_ARTIST.to_string();
+                album_artist = UNKNOWN_ARTIST.to_string();
             } else {
                 artist_name = album_artist.to_string();
             }
@@ -258,7 +262,7 @@ fn walk_collect_songs(
                 .or_insert(Album {
                     album_name: metadata.album_name.to_string(),
                     artist_name: album_artist.to_string(),
-                    cover_hash: if metadata.album_name == "Unknown Album" {
+                    cover_hash: if metadata.album_name == UNKNOWN_ALBUM {
                         "".to_string()
                     } else {
                         hash.to_string()
@@ -319,7 +323,7 @@ fn get_metadata(song_path: &PathBuf) -> Result<SongMetadata, Box<dyn Error>> {
         Some(t) => t,
     };
 
-    let song = tag.title().unwrap_or(Cow::from("Unknown Song"));
+    let song = tag.title().unwrap_or(Cow::from(UNKNOWN_SONG));
     let artist = tag.artist().unwrap_or(Cow::from(""));
     let album = tag.album().unwrap_or(song.clone());
     let album_artist = tag.get_string(ItemKey::AlbumArtist).unwrap_or("");

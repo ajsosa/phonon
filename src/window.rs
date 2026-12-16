@@ -10,6 +10,7 @@ use gtk::{
 use std::thread;
 
 use crate::{
+    artist::ArtistObj,
     artist_list::ArtistList,
     models::{MusicLibrary, MusicLoadError},
     music_loading::collect_songs,
@@ -19,6 +20,8 @@ const WELCOME_PAGE: &str = "welcome";
 const LOADING_PAGE: &str = "loading";
 
 mod imp {
+    use std::cell::{OnceCell, RefCell};
+
     use adw::subclass::application_window::AdwApplicationWindowImpl;
     use glib::subclass::{InitializingObject, object::ObjectImpl, types::ObjectSubclass};
     use gtk::TemplateChild;
@@ -30,6 +33,9 @@ mod imp {
             widget::{CompositeTemplateClass, CompositeTemplateInitializingExt, WidgetClassExt},
         },
     };
+
+    use crate::artist_list::ArtistList;
+    use crate::models::MusicLibrary;
 
     #[derive(gtk::CompositeTemplate, Default)]
     #[template(file = "resources/window.blp")]
@@ -45,6 +51,8 @@ mod imp {
         #[template_child]
         pub folder_button: TemplateChild<gtk::Button>,
         pub provider: gtk::CssProvider,
+        pub music_library: RefCell<Option<MusicLibrary>>,
+        pub artist_list: OnceCell<ArtistList>,
     }
 
     #[glib::object_subclass()]
@@ -105,10 +113,14 @@ impl Window {
             eprintln!("Failed to load app theme");
         }
 
-        let artist_list = ArtistList::new();
+        let artist_list = ArtistList::new(&win);
         win.imp().split_view.set_sidebar(Some(&artist_list));
-
         win.imp().app_stack.set_visible_child_name(WELCOME_PAGE);
+
+        win.imp()
+            .artist_list
+            .set(artist_list)
+            .expect("Failed to set artist list");
 
         win.imp().folder_button.connect_clicked(clone!(
             #[weak]
@@ -131,22 +143,55 @@ impl Window {
             async move {
                 while let Ok(msg) = receiver.recv().await {
                     match msg {
-                        Some(_music_lib) => match win.load_music_done() {
-                            Ok(_) => {}
-                            Err(e) => {
-                                match e {
-                                    MusicLoadError::NoSongsFound => {
-                                        eprintln!("No songs found");
-                                        win.fire_toast("No songs found");
-                                    }
-                                    _ => {
-                                        eprintln!("{}", e);
-                                        win.fire_toast("Music loading failed!");
-                                    }
+                        Some(mut music_lib) => {
+                            let mut artist_objs: Vec<ArtistObj> = vec![];
+
+                            // let mut i = 0;
+                            // let mut album_index = 0;
+                            let artists = match music_lib.artists.as_ref() {
+                                Some(a) => a,
+                                None => {
+                                    eprintln!("Failed to load music library");
+                                    win.load_music_failed();
+                                    return;
                                 }
-                                win.imp().app_stack.set_visible_child_name("welcome");
+                            };
+
+                            for artist in artists.iter() {
+                                let artist_obj = ArtistObj::from_model(artist);
+                                artist_objs.push(artist_obj);
                             }
-                        },
+
+                            music_lib.artists = None;
+                            music_lib.songs = None;
+
+                            if let Some(artist_list) = win.imp().artist_list.get() {
+                                artist_list.set_artists(artist_objs);
+                            } else {
+                                eprintln!("Failed to borrow playlist");
+                                win.load_music_failed();
+                                return;
+                            }
+
+                            win.imp().music_library.borrow_mut().replace(music_lib);
+
+                            match win.load_music_done() {
+                                Ok(_) => {}
+                                Err(e) => {
+                                    match e {
+                                        MusicLoadError::NoSongsFound => {
+                                            eprintln!("No songs found");
+                                            win.fire_toast("No songs found");
+                                        }
+                                        _ => {
+                                            eprintln!("{}", e);
+                                            win.fire_toast("Music loading failed!");
+                                        }
+                                    }
+                                    win.imp().app_stack.set_visible_child_name("welcome");
+                                }
+                            }
+                        }
                         None => {
                             eprintln!("Failed to load music library");
                             win.load_music_failed();
@@ -170,6 +215,16 @@ impl Window {
     }
 
     fn load_music_done(&self) -> Result<(), MusicLoadError> {
+        let artist_list_bind = self.imp().artist_list.get();
+        let artist_list = match artist_list_bind.as_ref() {
+            Some(a) => a,
+            None => {
+                return Err(MusicLoadError::Borrow("artist_list".to_string()));
+            }
+        };
+
+        artist_list.populate_list()?;
+
         self.imp().app_stack.set_visible_child_name("main");
         Ok(())
     }
@@ -182,6 +237,14 @@ impl Window {
     pub fn fire_toast(&self, text: &str) {
         let toast = adw::Toast::new(text);
         self.imp().toast_overlay.add_toast(toast);
+    }
+
+    fn teardown(&self) {
+        if let Some(artist_list) = self.imp().artist_list.get() {
+            artist_list.clear();
+        }
+
+        self.imp().music_library.replace(None);
     }
 }
 
@@ -203,7 +266,7 @@ fn select_folder(win: Window) {
                     Ok(d) => {
                         if let Some(path) = d.path() {
                             win.imp().app_stack.set_visible_child_name(LOADING_PAGE);
-                            //win.teardown();
+                            win.teardown();
                             win.queue_load_music(path);
                         } else {
                             win.imp().app_stack.set_visible_child_name(WELCOME_PAGE);

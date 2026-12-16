@@ -7,7 +7,10 @@ Adw.ToolbarView welcome_view {
     valign: start;
     vexpand: true;
 
-    title-widget: Label {};
+    title-widget: Label {
+      styles ["heading"]
+      label: _("Phonon");
+    };
   }
 
   Box {

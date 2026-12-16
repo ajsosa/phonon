@@ -1,0 +1,90 @@
+using Gtk 4.0;
+using Adw 1;
+
+template $ArtistListItem : Box {
+  styles [
+    "queuerow-box-song-details",
+  ]
+
+  orientation: horizontal;
+  spacing: 0;
+
+  Stack artist_cover_stack {
+    name: "artist_cover_stack";
+
+    [child]
+    StackPage no_cover_page {
+      name: "no-cover";
+
+      child: Image {
+        name: "no-cover-img";
+        icon-name: "audio-x-generic-symbolic";
+        overflow: hidden;
+        pixel-size: 32;
+
+        styles [
+          "dim-label",
+          "songcover-small",
+          "songcover-small-no-img",
+        ]
+
+        accessibility {
+          label: "Missing album cover";
+        }
+      };
+    }
+
+    [child]
+    StackPage cover_page {
+      name: "cover";
+
+      child: Image {
+        name: "cover-img";
+        overflow: hidden;
+        pixel-size: 50;
+        halign: center;
+        valign: center;
+
+        styles [
+          "songcover-small",
+        ]
+
+        accessibility {
+          label: "Album cover";
+        }
+      };
+    }
+  }
+
+  Adw.Bin artist_info_box {
+    hexpand: true;
+    valign: center;
+
+    Label artist_name_label {
+      name: "artist_name";
+      xalign: 0.0;
+      ellipsize: end;
+
+      styles [
+        "queuerow-song-title",
+      ]
+    }
+  }
+
+  Image playing_image {
+    name: "playing_image";
+    icon-name: "audio-headphones-symbolic";
+    pixel-size: 16;
+    valign: center;
+    halign: center;
+    opacity: 0.0;
+
+    styles [
+      "currently-playing-image",
+    ]
+
+    accessibility {
+      label: "Currently playing artists";
+    }
+  }
+}

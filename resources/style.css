@@ -1,0 +1,32 @@
+.queuerow-box-song-details {
+    margin-left: 12px;
+    margin-right: 12px;
+    padding: 6px 0;
+    border-spacing: 12px;
+}
+
+.queuerow-song-title {
+    font-weight: 700;
+    font-size: 85%;
+}
+
+.queuerow-song-artist {
+    font-size: 85%;
+}
+
+.songcover-small-no-img {
+    border: 1px solid rgb(0 0 0 / 15%);
+    background: rgba(255, 255, 255, 0.15);
+    background-clip: padding-box;
+}
+
+.songcover-small {
+    box-shadow: none;
+    border-radius: 4px;
+    margin: 0px;
+}
+
+.currently-playing-image {
+    padding-left: 6px;
+    font-weight: 700;
+}

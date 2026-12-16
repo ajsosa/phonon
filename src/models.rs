@@ -1,7 +1,9 @@
-use std::{collections::HashMap, fmt::Display, path::PathBuf};
+use std::{
+    cell::RefCell, collections::HashMap, fmt::Display, path::PathBuf, rc::Rc, time::Instant,
+};
 
 use color_thief::Color;
-use gtk::gdk;
+use gtk::{gdk, glib};
 
 pub struct MusicLibrary {
     pub covers: Option<HashMap<String, Cover>>,
@@ -121,4 +123,11 @@ impl Display for MusicLoadError {
             MusicLoadError::Borrow(item) => write!(f, "Failed to {} from window", item),
         }
     }
+}
+
+pub struct FadeState {
+    pub start_time: Instant,
+    pub start_opacity: f64,
+    pub target_opacity: f64,
+    pub timeout_ref: Rc<RefCell<Option<glib::SourceId>>>,
 }

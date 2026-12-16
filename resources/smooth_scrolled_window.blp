@@ -1,0 +1,17 @@
+using Gtk 4.0;
+
+template $SmoothScrolledWindow: Box {
+  orientation: vertical;
+
+  ScrolledWindow inner_scrolled {
+    name: "smooth_scrolled_window";
+    hscrollbar-policy: external;
+    vscrollbar-policy: automatic;
+    propagate-natural-height: true;
+    hexpand: true;
+    vexpand: true;
+    min-content-width: 80;
+    overflow: hidden;
+  }
+}
+

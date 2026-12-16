@@ -2,6 +2,9 @@ mod artist_list;
 mod window;
 mod music_loading;
 mod models;
+mod smooth_scrolled_window;
+mod artist;
+mod utils;
 
 use gtk::{
     gio::prelude::{ApplicationExt, ApplicationExtManual},

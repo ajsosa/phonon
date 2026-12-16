@@ -1,15 +1,48 @@
 using Gtk 4.0;
 using Adw 1;
 
+Box title_box {
+  orientation: vertical;
+  valign: center;
+
+  Label title {
+    name: "title";
+
+    label: _("Artists");
+
+    styles [
+      "heading",
+    ]
+
+    ellipsize: end;
+  }
+
+  Label subtitle {
+    name: "subtitle";
+
+    styles [
+      "caption",
+    ]
+
+    ellipsize: end;
+  }
+}
+
 template $PhononArtistList: Box {
   orientation: vertical;
 
   Adw.ToolbarView {
     [top]
     Adw.HeaderBar {
-      title-widget: Label {
-        label: _("Artists");
-      };
+      valign: start;
+      vexpand: true;
+      title-widget: title_box; 
+    }
+
+    Adw.Bin scroll_container {
+      hexpand: true;
+      vexpand: true;
+      overflow: hidden;
     }
   }
 }
