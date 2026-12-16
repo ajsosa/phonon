@@ -10,10 +10,7 @@ use gtk::{
 use std::thread;
 
 use crate::{
-    artist::ArtistObj,
-    artist_list::ArtistList,
-    models::{MusicLibrary, MusicLoadError},
-    music_loading::collect_songs,
+    artist::ArtistObj, artist_list::ArtistList, discography_view::{self, DiscographyView}, models::{MusicLibrary, MusicLoadError}, music_loading::collect_songs,
 };
 
 const WELCOME_PAGE: &str = "welcome";
@@ -50,6 +47,10 @@ mod imp {
         pub split_view: TemplateChild<adw::OverlaySplitView>,
         #[template_child]
         pub folder_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub main_toolbar: TemplateChild<adw::ToolbarView>,
+        #[template_child]
+        pub main_title: TemplateChild<gtk::Label>,
         pub provider: gtk::CssProvider,
         pub music_library: RefCell<Option<MusicLibrary>>,
         pub artist_list: OnceCell<ArtistList>,
@@ -115,6 +116,10 @@ impl Window {
 
         let artist_list = ArtistList::new(&win);
         win.imp().split_view.set_sidebar(Some(&artist_list));
+
+        let discography_view = DiscographyView::new();
+        win.imp().main_toolbar.set_content(Some(&discography_view));
+
         win.imp().app_stack.set_visible_child_name(WELCOME_PAGE);
 
         win.imp()

@@ -5,6 +5,7 @@ mod models;
 mod smooth_scrolled_window;
 mod artist;
 mod utils;
+mod discography_view;
 
 use gtk::{
     gio::prelude::{ApplicationExt, ApplicationExtManual},

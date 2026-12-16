@@ -75,6 +75,15 @@ Adw.Bin main_box {
       sidebar-width-fraction: 0.4;
       pin-sidebar: false;
       enable-hide-gesture: false;
+
+      content: Adw.ToolbarView main_toolbar {
+        [top]
+        Adw.HeaderBar {
+          title-widget: Label main_title {
+            label: _("");
+          };
+        }
+      };
     }
   }
 }
