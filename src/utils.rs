@@ -97,3 +97,15 @@ pub fn set_cover_art_on_stack(win: &Window, cover_stack: &gtk::Stack, hash: &str
         }
     }
 }
+
+pub fn format_time(t: u64, negative: bool) -> String {
+    if negative {
+        format!("-{}:{:02}", t / 60, t % 60)
+    } else {
+        format!("{}:{:02}", t / 60, t % 60)
+    }
+}
+
+pub fn format_time_to_mins(t: u64) -> String {
+    format!("{} mins", t / 60)
+}

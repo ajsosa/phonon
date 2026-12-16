@@ -27,6 +27,12 @@ mod imp {
         pub cover_stack: TemplateChild<gtk::Stack>,
         #[template_child]
         pub cover_image: TemplateChild<gtk::Image>,
+        #[template_child]
+        pub album_title: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub album_year: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub album_runtime: TemplateChild<gtk::Label>,
     }
 
     #[glib::object_subclass]

@@ -40,6 +40,9 @@ mod imp {
             glib::ParamSpecUInt::builder("song-count")
                 .construct()
                 .build(),
+            glib::ParamSpecUInt64::builder("runtime")
+                .construct()
+                .build(),
             glib::ParamSpecFloat::builder("opacity").construct().build(),
         ]
     });
@@ -51,6 +54,7 @@ mod imp {
         pub cover_hash: RefCell<String>,
         pub release_date: Cell<u32>,
         pub song_count: Cell<u32>,
+        pub runtime: Cell<u64>,
         pub active: Cell<bool>,
         pub opacity: Cell<f32>,
         pub opacity_binding: RefCell<Option<glib::Binding>>,
@@ -68,6 +72,7 @@ mod imp {
                 cover_hash: RefCell::new(String::new()),
                 release_date: Cell::new(0),
                 song_count: Cell::new(0),
+                runtime: Cell::new(0),
                 active: Cell::new(false),
                 opacity: Cell::new(0.0),
                 opacity_binding: RefCell::new(None),
@@ -129,6 +134,10 @@ mod imp {
                     Ok(val) => self.song_count.set(val),
                     Err(e) => print_gobject_prop_set_err(prop.name(), ALBUM_OBJ, e),
                 },
+                "runtime" => match value.get() {
+                    Ok(val) => self.runtime.set(val),
+                    Err(e) => print_gobject_prop_set_err(prop.name(), ALBUM_OBJ, e),
+                },
                 "opacity" => match value.get() {
                     Ok(val) => self.opacity.set(val),
                     Err(e) => print_gobject_prop_set_err(prop.name(), ALBUM_OBJ, e),
@@ -145,6 +154,7 @@ mod imp {
                 "cover-hash" => self.cover_hash.borrow().to_value(),
                 "release-date" => self.release_date.get().to_value(),
                 "song-count" => self.song_count.get().to_value(),
+                "runtime" => self.runtime.get().to_value(),
                 "active" => self.active.get().to_value(),
                 "opacity" => self.opacity.get().to_value(),
                 _ => unimplemented!(),
@@ -170,6 +180,7 @@ impl AlbumObj {
             .property("active", album.active)
             .property("release-date", album.release_date)
             .property("song-count", album.song_count)
+            .property("runtime", album.runtime)
             .build()
     }
 
@@ -191,6 +202,10 @@ impl AlbumObj {
 
     pub fn song_count(&self) -> u32 {
         self.property("song-count")
+    }
+
+    pub fn runtime(&self) -> u64 {
+        self.property("runtime")
     }
 
     pub fn index(&self) -> u32 {

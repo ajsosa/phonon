@@ -5,8 +5,11 @@ use gtk::{
 };
 
 use crate::{
-    album::AlbumObj, album_item::AlbumItem, smooth_scrolled_window::SmoothScrolledWindow,
-    utils::set_cover_art_on_stack, window::Window,
+    album::AlbumObj,
+    album_item::AlbumItem,
+    smooth_scrolled_window::SmoothScrolledWindow,
+    utils::{format_time_to_mins, set_cover_art_on_stack},
+    window::Window,
 };
 
 mod imp {
@@ -82,6 +85,7 @@ impl DiscographyView {
         let disc_store = gio::ListStore::new::<AlbumObj>();
         let list_box = gtk::ListBox::new();
         list_box.set_selection_mode(gtk::SelectionMode::None);
+        list_box.set_show_separators(true);
 
         let factory = clone!(
             #[weak]
@@ -89,23 +93,29 @@ impl DiscographyView {
             #[upgrade_or_else]
             || gtk::Box::new(gtk::Orientation::Horizontal, 0).upcast::<gtk::Widget>(),
             move |item: &glib::Object| -> gtk::Widget {
-                let artist = item
+                let album = item
                     .downcast_ref::<AlbumObj>()
                     .expect("Factory item should be an AlbumObj");
 
                 let entry: AlbumItem = glib::Object::builder().build();
                 let imp = entry.imp();
                 let cover_stack = imp.cover_stack.get();
-                set_cover_art_on_stack(&win, &cover_stack, artist.cover_hash().as_str());
+                set_cover_art_on_stack(&win, &cover_stack, album.cover_hash().as_str());
+                imp.album_title.get().set_label(&album.album_name());
+                imp.album_year
+                    .get()
+                    .set_label(format!("{}", album.release_date()).as_str());
+                imp.album_runtime
+                    .get()
+                    .set_label(format_time_to_mins(album.runtime()).as_str());
 
                 gtk::ListBoxRow::builder()
                     .activatable(false)
                     .selectable(false)
-                    .focusable(false) // Prevents keyboard focus ring on the row wrapper
+                    .focusable(false)
                     .child(&entry)
                     .build()
                     .upcast::<gtk::Widget>()
-                // entry.upcast()
             }
         );
         list_box.bind_model(Some(&disc_store), factory);

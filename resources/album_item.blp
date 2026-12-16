@@ -32,17 +32,19 @@ Image no_cover_image {
   }
 }
 
-template $AlbumItem : Box {
+template $AlbumItem: Box {
   orientation: horizontal;
   spacing: 20;
-
   // Album cover
   Adw.Bin {
     margin-start: 10;
     halign: start;
     valign: start;
     overflow: hidden;
-    styles ["cover"]
+
+    styles [
+      "cover",
+    ]
 
     Stack cover_stack {
       [child]
@@ -55,6 +57,43 @@ template $AlbumItem : Box {
       StackPage {
         name: "no-cover";
         child: no_cover_image;
+      }
+    }
+  }
+
+  Box {
+    orientation: vertical;
+
+    Label album_title {
+      hexpand: true;
+      halign: start;
+      label: _("");
+
+      styles [
+        "heading",
+      ]
+    }
+
+    Box {
+      orientation: horizontal;
+      hexpand: true;
+
+      Label album_year {
+        halign: start;
+        hexpand: true;
+        label: _("");
+
+        styles [
+          "dim-label",
+        ]
+      }
+
+      Label album_runtime {
+        label: _("0 mins");
+
+        styles [
+          "dim-label",
+        ]
       }
     }
   }

@@ -38,6 +38,7 @@ pub struct Album {
     pub cover_hash: String,
     pub release_date: u32,
     pub song_count: u32,
+    pub runtime: u64,
     pub songs: Option<Vec<Song>>,
     pub active: bool,
 }
