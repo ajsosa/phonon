@@ -1,0 +1,88 @@
+using Gtk 4.0;
+
+template $Marquee: Box {
+  orientation: horizontal;
+  margin-start: 20;
+  margin-end: 20;
+  margin-bottom: 10;
+  hexpand: true;
+  valign: end;
+
+  styles [
+    "marquee",
+  ]
+
+  CenterBox {
+    margin-top: 5;
+    margin-bottom: 5;
+    halign: fill;
+    hexpand: true;
+
+    start-widget: Box {
+      orientation: horizontal;
+
+      Box {
+        margin-start: 10;
+        halign: start;
+        valign: center;
+        overflow: hidden;
+
+        styles ["cover"]
+      }
+    };
+
+    center-widget: Box {
+      hexpand: true;
+      orientation: vertical;
+      valign: center;
+
+      Box {
+        halign: center;
+        valign: center;
+        hexpand: true;
+
+        Button {
+          halign: center;
+          valign: center;
+
+          styles [
+            "circular",
+            "small",
+          ]
+
+          Image {
+            icon-name: "media-skip-backward-symbolic";
+            pixel-size: 13;
+          }
+        }
+
+        ToggleButton {
+          margin-start: 10;
+          margin-end: 10;
+          halign: center;
+          valign: center;
+          icon-name: "media-playback-start-symbolic";
+
+          styles [
+            "circular",
+          ]
+        }
+
+        Button {
+          halign: center;
+          valign: center;
+
+          styles [
+            "circular",
+            "small",
+          ]
+
+          Image {
+            icon-name: "media-skip-forward-symbolic";
+            pixel-size: 13;
+          }
+        }
+      }
+    };
+  }
+}

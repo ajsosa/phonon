@@ -10,13 +10,7 @@ use gtk::{
 use std::thread;
 
 use crate::{
-    album::AlbumObj,
-    artist::ArtistObj,
-    artist_list::ArtistList,
-    discography_view::DiscographyView,
-    models::{MusicLibrary, MusicLoadError},
-    music_loading::collect_songs,
-    song::SongObj,
+    album::AlbumObj, artist::ArtistObj, artist_list::ArtistList, discography_view::DiscographyView, marquee::Marquee, models::{MusicLibrary, MusicLoadError}, music_loading::collect_songs, song::SongObj,
 };
 
 const WELCOME_PAGE: &str = "welcome";
@@ -133,6 +127,9 @@ impl Window {
             .disc_view
             .set(discography_view)
             .expect("Failed to set OnceCell for DiscographyView");
+
+        let marqueee = Marquee::new();
+        win.imp().overlay.add_overlay(&marqueee);
 
         win.imp().app_stack.set_visible_child_name(WELCOME_PAGE);
 

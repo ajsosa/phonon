@@ -37,7 +37,7 @@
 
 .cover {
   border-radius: 10px;
-  box-shadow: 0 4px 8px 2px rgb(0 0 0 / 30%);
+  box-shadow: 0 4px 8px 2px rgb(0 0 0 / 25%);
 }
 
 list.zebra-list row:nth-child(even) {
@@ -92,6 +92,7 @@ list.zebra-list row:active {
 }
 
 .main-window {
+  --shade-color: rgb(0 0 0 / 10%);
   --sidebar-bg-color: rgb(0 0 0 / 6%);
   --sidebar-backdrop-color: rgb(0 0 0 / 3%);
   --sidebar-shade-color: rgb(0 0 0 / 10%);
@@ -118,4 +119,16 @@ list.zebra-list row:active {
     radial-gradient(circle at 50% 90%,
       color-mix(in srgb, rgb(230, 97, 0) 30%, transparent),
       transparent 70.71%);
+}
+
+.marquee {
+  background: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(10px);
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+button.small {
+  min-width: 24px;
+  min-height: 24px;
 }

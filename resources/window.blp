@@ -91,6 +91,7 @@ Adw.Bin main_box {
         Adw.HeaderBar {
           title-widget: Box {
             orientation: vertical;
+
             Label main_title {
               styles [
                 "heading",
@@ -101,7 +102,10 @@ Adw.Bin main_box {
             }
 
             Label main_subtitle {
-              styles ["caption"]
+              styles [
+                "caption",
+              ]
+
               ellipsize: end;
             }
           };
