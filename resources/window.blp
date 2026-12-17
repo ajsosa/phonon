@@ -52,7 +52,9 @@ Adw.ToolbarView loading_view {
     valign: start;
     vexpand: true;
 
-    title-widget: Label {};
+    title-widget: Label {
+      label: _("");
+    };
   }
 
   Adw.Bin {
@@ -79,7 +81,7 @@ Adw.Bin main_box {
   Overlay overlay {
     Adw.OverlaySplitView split_view {
       name: "split_view";
-      max-sidebar-width: 330.0;
+      max-sidebar-width: 280.0;
       sidebar-width-fraction: 0.4;
       pin-sidebar: false;
       enable-hide-gesture: false;
@@ -87,13 +89,21 @@ Adw.Bin main_box {
       content: Adw.ToolbarView main_toolbar {
         [top]
         Adw.HeaderBar {
-          title-widget: Label main_title {
-            styles [
-              "heading",
-            ]
+          title-widget: Box {
+            orientation: vertical;
+            Label main_title {
+              styles [
+                "heading",
+              ]
 
-            label: _("");
-            ellipsize: end;
+              label: _("");
+              ellipsize: end;
+            }
+
+            Label main_subtitle {
+              styles ["caption"]
+              ellipsize: end;
+            }
           };
         }
       };

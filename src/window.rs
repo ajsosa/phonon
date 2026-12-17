@@ -58,6 +58,8 @@ mod imp {
         pub main_toolbar: TemplateChild<adw::ToolbarView>,
         #[template_child]
         pub main_title: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub main_subtitle: TemplateChild<gtk::Label>,
         pub provider: gtk::CssProvider,
         pub music_library: RefCell<Option<MusicLibrary>>,
         pub artist_list: OnceCell<ArtistList>,
@@ -154,6 +156,13 @@ impl Window {
         self.imp()
             .main_title
             .set_label(artist.artist_name().as_str());
+
+        let song_count: u32 = artist.get_albums().iter().map(|a| a.song_count()).sum();
+        self.imp()
+            .main_subtitle
+            .get()
+            .set_label(format!("{} albums - {} songs", artist.album_count(), song_count).as_str());
+
         if let Some(view) = self.imp().disc_view.get() {
             view.clear();
             view.set_albums(&artist.get_albums());
