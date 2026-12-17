@@ -16,6 +16,7 @@ use crate::{
     discography_view::DiscographyView,
     models::{MusicLibrary, MusicLoadError},
     music_loading::collect_songs,
+    song::SongObj,
 };
 
 const WELCOME_PAGE: &str = "welcome";
@@ -196,6 +197,20 @@ impl Window {
 
                                 for album in albums.iter() {
                                     let album_obj = AlbumObj::from_model(album);
+
+                                    let songs = match album.songs.as_ref() {
+                                        Some(s) => s,
+                                        None => {
+                                            eprintln!("Failed to load songs for album {}", album);
+                                            continue;
+                                        }
+                                    };
+
+                                    for song in songs.iter() {
+                                        let song_obj = SongObj::from_model(song);
+                                        album_obj.add_song(song_obj);
+                                    }
+
                                     artist_obj.add_album(album_obj);
                                 }
 
@@ -203,7 +218,6 @@ impl Window {
                             }
 
                             music_lib.artists = None;
-                            music_lib.songs = None;
 
                             if let Some(artist_list) = win.imp().artist_list.get() {
                                 artist_list.set_artists(artist_objs);

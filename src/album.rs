@@ -1,5 +1,6 @@
 use crate::artist::ArtistObj;
 use crate::models::Album;
+use crate::song::SongObj;
 use crate::utils::animate_opacity;
 use adw::subclass::prelude::*;
 use glib::ParamSpecBuilderExt;
@@ -15,6 +16,7 @@ const ALBUM_OBJ: &str = "AlbumObj";
 mod imp {
     use super::*;
     use crate::artist::ArtistObj;
+    use crate::song::SongObj;
     use crate::utils::{print_gobject_prop_set_err, print_gobject_prop_set_err_or_none};
     use gtk::prelude::ToValue;
     use std::rc::Rc;
@@ -54,6 +56,7 @@ mod imp {
         pub cover_hash: RefCell<String>,
         pub release_date: Cell<u32>,
         pub song_count: Cell<u32>,
+        pub songs: RefCell<Vec<SongObj>>,
         pub runtime: Cell<u64>,
         pub active: Cell<bool>,
         pub opacity: Cell<f32>,
@@ -72,6 +75,7 @@ mod imp {
                 cover_hash: RefCell::new(String::new()),
                 release_date: Cell::new(0),
                 song_count: Cell::new(0),
+                songs: RefCell::new(vec![]),
                 runtime: Cell::new(0),
                 active: Cell::new(false),
                 opacity: Cell::new(0.0),
@@ -258,5 +262,13 @@ impl AlbumObj {
 
     pub fn compare(&self, other: &AlbumObj) -> bool {
         self.index() == other.index()
+    }
+
+    pub fn add_song(&self, song: SongObj) {
+        self.imp().songs.borrow_mut().push(song);
+    }
+
+    pub fn get_songs(&self) -> Vec<SongObj> {
+        self.imp().songs.borrow().to_vec()
     }
 }

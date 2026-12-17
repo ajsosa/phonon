@@ -8,7 +8,6 @@ use gtk::{gdk, glib};
 pub struct MusicLibrary {
     pub covers: Option<HashMap<String, Cover>>,
     pub artists: Option<Vec<Artist>>,
-    pub songs: Option<Vec<Song>>,
 }
 
 pub struct Cover {

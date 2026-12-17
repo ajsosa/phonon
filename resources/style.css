@@ -3,39 +3,119 @@
 }
 
 .queuerow-box-song-details {
-    margin-left: 12px;
-    margin-right: 12px;
-    padding: 6px 0;
-    border-spacing: 12px;
+  margin-left: 12px;
+  margin-right: 12px;
+  padding: 6px 0;
+  border-spacing: 12px;
 }
 
 .queuerow-song-title {
-    font-weight: 700;
-    font-size: 85%;
+  font-weight: 700;
+  font-size: 85%;
 }
 
 .queuerow-song-artist {
-    font-size: 85%;
+  font-size: 85%;
 }
 
 .songcover-small-no-img {
-    border: 1px solid rgb(0 0 0 / 15%);
-    background: rgba(255, 255, 255, 0.15);
-    background-clip: padding-box;
+  border: 1px solid rgb(0 0 0 / 15%);
+  background: rgba(255, 255, 255, 0.15);
+  background-clip: padding-box;
 }
 
 .songcover-small {
-    box-shadow: none;
-    border-radius: 4px;
-    margin: 0px;
+  box-shadow: none;
+  border-radius: 4px;
+  margin: 0px;
 }
 
 .currently-playing-image {
-    padding-left: 6px;
-    font-weight: 700;
+  padding-left: 6px;
+  font-weight: 700;
 }
 
 .cover {
   border-radius: 10px;
   box-shadow: 0 4px 8px 2px rgb(0 0 0 / 30%);
+}
+
+list.zebra-list row:nth-child(even) {
+  background-color: alpha(currentColor, 0.05);
+}
+
+list.zebra-list row:nth-child(odd) {
+  background-color: transparent;
+}
+
+list.zebra-list row:hover {
+  background-color: alpha(currentColor, 0.08);
+}
+
+list.zebra-list row:active {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.disc-list,
+.artist-list {
+  background: transparent;
+}
+
+.sidebar headerbar,
+.sidebar headerbar label {
+  min-width: 0;
+}
+
+.sidebar {
+  border-right-color: rgb(0 0 0 / 0);
+}
+
+.sidebar row {
+  background: transparent;
+  border-radius: 12px;
+  margin-left: 5px;
+  margin-right: 5px;
+}
+
+.sidebar row:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.sidebar row:active {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+:root {
+  --background-color-0: #65567d;
+  --background-color-1: #393653;
+  --background-color-2: #171626;
+}
+
+.main-window {
+  --sidebar-bg-color: rgb(0 0 0 / 6%);
+  --sidebar-backdrop-color: rgb(0 0 0 / 3%);
+  --sidebar-shade-color: rgb(0 0 0 / 10%);
+  --sidebar-border-color: rgb(0 0 0 / 10%);
+
+  --accent-bg-color: rgb(0 0 0 / 75%);
+  --accent-fg-color: white;
+  --accent-color: oklab(from var(--accent-bg-color) var(--standalone-color-oklab));
+
+  --scrollbar-outline-color: rgb(255 255 255 / 25%);
+
+  transition-property: background;
+  transition-duration: 250ms;
+  transition-timing-function: ease;
+}
+
+.mesh-banner {
+  background: radial-gradient(circle at 15% 20%,
+      color-mix(in srgb, rgb(53, 132, 228) 45%, transparent),
+      transparent 70.71%),
+    radial-gradient(circle at 85% 30%,
+      color-mix(in srgb, rgb(145, 65, 172) 40%, transparent),
+      transparent 70.71%),
+    radial-gradient(circle at 50% 90%,
+      color-mix(in srgb, rgb(230, 97, 0) 30%, transparent),
+      transparent 70.71%);
 }

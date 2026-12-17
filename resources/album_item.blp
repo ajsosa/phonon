@@ -34,6 +34,7 @@ Image no_cover_image {
 
 template $AlbumItem: Box {
   orientation: horizontal;
+  margin-end: 10;
   spacing: 20;
   // Album cover
   Adw.Bin {
@@ -63,11 +64,14 @@ template $AlbumItem: Box {
 
   Box {
     orientation: vertical;
+    margin-top: 10;
+    margin-bottom: 10;
 
     Label album_title {
       hexpand: true;
       halign: start;
       label: _("");
+      ellipsize: end;
 
       styles [
         "heading",
@@ -95,6 +99,17 @@ template $AlbumItem: Box {
           "dim-label",
         ]
       }
+    }
+
+    ListBox song_list {
+      margin-top: 10;
+      overflow: hidden;
+
+      styles [
+        "cover",
+        "zebra-list",
+        "artist-list",
+      ]
     }
   }
 }

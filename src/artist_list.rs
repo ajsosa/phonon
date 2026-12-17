@@ -29,6 +29,8 @@ mod imp {
     pub struct ArtistList {
         #[template_child]
         pub scroll_container: TemplateChild<adw::Bin>,
+        #[template_child]
+        pub subtitle: TemplateChild<gtk::Label>,
         pub artist_list_box: RefCell<Option<gtk::ListBox>>,
         pub artist_store: OnceCell<gtk::FilterListModel>,
         pub artist_scrolled_window: RefCell<Option<SmoothScrolledWindow>>,
@@ -133,6 +135,9 @@ impl ArtistList {
     }
 
     pub fn set_artists(&self, artists: Vec<ArtistObj>) {
+        self.imp()
+            .subtitle
+            .set_label(format!("{} Artists", artists.len()).as_str());
         self.imp().artist_objects.replace(artists);
     }
 

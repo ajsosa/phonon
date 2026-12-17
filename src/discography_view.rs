@@ -1,7 +1,7 @@
 use gtk::{
     gio,
     glib::{self, clone, object::Cast, subclass::types::ObjectSubclassIsExt},
-    prelude::BoxExt,
+    prelude::{BoxExt, ListBoxRowExt, WidgetExt},
 };
 
 use crate::{
@@ -85,7 +85,7 @@ impl DiscographyView {
         let disc_store = gio::ListStore::new::<AlbumObj>();
         let list_box = gtk::ListBox::new();
         list_box.set_selection_mode(gtk::SelectionMode::None);
-        list_box.set_show_separators(true);
+        list_box.add_css_class("disc-list");
 
         let factory = clone!(
             #[weak]
@@ -97,14 +97,18 @@ impl DiscographyView {
                     .downcast_ref::<AlbumObj>()
                     .expect("Factory item should be an AlbumObj");
 
-                let entry: AlbumItem = glib::Object::builder().build();
+                let entry = AlbumItem::new(&album.get_songs());
                 let imp = entry.imp();
                 let cover_stack = imp.cover_stack.get();
                 set_cover_art_on_stack(&win, &cover_stack, album.cover_hash().as_str());
                 imp.album_title.get().set_label(&album.album_name());
-                imp.album_year
-                    .get()
-                    .set_label(format!("{}", album.release_date()).as_str());
+
+                let mut year = String::from("  -");
+                if album.release_date() > 1900 {
+                    year = format!("{}", album.release_date());
+                }
+
+                imp.album_year.get().set_label(&year);
                 imp.album_runtime
                     .get()
                     .set_label(format_time_to_mins(album.runtime()).as_str());
@@ -119,6 +123,23 @@ impl DiscographyView {
             }
         );
         list_box.bind_model(Some(&disc_store), factory);
+
+        list_box.set_header_func(|row, before| {
+            if before.is_some() {
+                if row.header().is_none() {
+                    let sep = gtk::Separator::builder()
+                        .orientation(gtk::Orientation::Horizontal)
+                        .margin_top(10)
+                        .margin_bottom(10)
+                        .margin_start(10)
+                        .margin_end(10)
+                        .build();
+                    row.set_header(Some(&sep));
+                }
+            } else {
+                row.set_header(gtk::Widget::NONE);
+            }
+        });
 
         scroll_inner.set_child(Some(&list_box));
 

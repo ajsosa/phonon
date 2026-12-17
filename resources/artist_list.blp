@@ -7,7 +7,6 @@ Box title_box {
 
   Label title {
     name: "title";
-
     label: _("Artists");
 
     styles [
@@ -31,12 +30,16 @@ Box title_box {
 template $PhononArtistList: Box {
   orientation: vertical;
 
+  styles [
+    "sidebar",
+  ]
+
   Adw.ToolbarView {
     [top]
     Adw.HeaderBar {
       valign: start;
       vexpand: true;
-      title-widget: title_box; 
+      title-widget: title_box;
     }
 
     Adw.Bin scroll_container {

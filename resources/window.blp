@@ -8,7 +8,10 @@ Adw.ToolbarView welcome_view {
     vexpand: true;
 
     title-widget: Label {
-      styles ["heading"]
+      styles [
+        "heading",
+      ]
+
       label: _("Phonon");
     };
   }
@@ -68,6 +71,11 @@ Adw.ToolbarView loading_view {
 Adw.Bin main_box {
   name: "main";
 
+  styles [
+    "main-window",
+    "mesh-banner",
+  ]
+
   Overlay overlay {
     Adw.OverlaySplitView split_view {
       name: "split_view";
@@ -80,7 +88,10 @@ Adw.Bin main_box {
         [top]
         Adw.HeaderBar {
           title-widget: Label main_title {
-            styles ["heading"]
+            styles [
+              "heading",
+            ]
+
             label: _("");
             ellipsize: end;
           };
@@ -93,6 +104,8 @@ Adw.Bin main_box {
 template $PhononWindow: Adw.ApplicationWindow {
   width-request: 600;
   height-request: 400;
+  default-width: 900;
+  default-height: 700;
 
   WindowHandle {
     Adw.ToastOverlay toast_overlay {

@@ -59,7 +59,6 @@ pub fn collect_songs(music_dir: PathBuf) -> Result<MusicLibrary, Box<dyn Error>>
     let mut artists_sorted: Vec<Artist> = artists.into_values().collect();
     artists_sorted.sort_by_key(|a| a.artist_name.to_lowercase());
 
-    let mut songs_sorted: Vec<Song> = Vec::new();
     let mut index: u32 = 0;
 
     for (artist_index, artist) in artists_sorted.iter_mut().enumerate() {
@@ -86,10 +85,9 @@ pub fn collect_songs(music_dir: PathBuf) -> Result<MusicLibrary, Box<dyn Error>>
                             song.index = (i + index as usize) as u32;
                         });
                         album.runtime = runtime;
-                        songs_sorted.extend(songs);
                         index += album.song_count;
+                        album.songs = Some(songs);
                     }
-                    album.songs = None;
                 }
             }
         }
@@ -98,7 +96,6 @@ pub fn collect_songs(music_dir: PathBuf) -> Result<MusicLibrary, Box<dyn Error>>
     Ok(MusicLibrary {
         covers: Some(covers),
         artists: Some(artists_sorted),
-        songs: Some(songs_sorted),
     })
 }
 
@@ -298,7 +295,7 @@ fn walk_collect_songs(
                 } else {
                     hash
                 },
-                track_number: metadata.track_number,
+                track_number: metadata.track_number.max(1),
                 duration: metadata.duration,
                 active: false,
             })

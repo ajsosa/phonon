@@ -1,7 +1,9 @@
 use gtk::{
-    gdk,
     glib::{self, subclass::types::ObjectSubclassIsExt},
+    prelude::{BoxExt, WidgetExt},
 };
+
+use crate::{song::SongObj, utils::format_time};
 
 mod imp {
     use gtk::subclass::prelude::WidgetClassExt;
@@ -33,6 +35,8 @@ mod imp {
         pub album_year: TemplateChild<gtk::Label>,
         #[template_child]
         pub album_runtime: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub song_list: TemplateChild<gtk::ListBox>,
     }
 
     #[glib::object_subclass]
@@ -66,15 +70,47 @@ glib::wrapper! {
 }
 
 impl AlbumItem {
-    pub fn new(cover: Option<gdk::Texture>) -> Self {
+    pub fn new(songs: &[SongObj]) -> Self {
         let item = glib::Object::builder::<AlbumItem>().build();
-        if let Some(c) = cover {
-            item.imp().cover_image.set_paintable(Some(&c));
-            item.imp().cover_stack.set_visible_child_name("cover");
-        } else {
-            item.imp().cover_stack.set_visible_child_name("no-cover");
+        item.imp().cover_stack.set_visible_child_name("no-cover");
+
+        for song in songs.iter() {
+            item.imp().song_list.append(&create_song_item(song.clone()));
         }
 
         item
     }
+}
+
+fn create_song_item(song: SongObj) -> gtk::Box {
+    let main_box = gtk::Box::builder()
+        .margin_top(5)
+        .margin_bottom(5)
+        .orientation(gtk::Orientation::Vertical)
+        .build();
+
+    let entry_box = gtk::Box::builder()
+        .margin_start(20)
+        .orientation(gtk::Orientation::Horizontal)
+        .build();
+    main_box.append(&entry_box);
+
+    let track_label = gtk::Label::new(Some(format!("{}", song.track_number()).as_str()));
+    track_label.set_margin_end(20);
+    track_label.add_css_class("dim-label");
+    entry_box.append(&track_label);
+
+    let track_name = gtk::Label::new(Some(song.song_name().as_str()));
+    track_name.set_halign(gtk::Align::Start);
+    track_name.set_hexpand(true);
+    track_name.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    entry_box.append(&track_name);
+
+    let duration = gtk::Label::new(Some(format_time(song.duration(), false).as_str()));
+    duration.set_halign(gtk::Align::End);
+    duration.set_margin_end(10);
+    duration.add_css_class("dim-label");
+    entry_box.append(&duration);
+
+    main_box
 }

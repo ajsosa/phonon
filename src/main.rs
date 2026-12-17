@@ -6,6 +6,7 @@ mod discography_view;
 mod models;
 mod music_loading;
 mod smooth_scrolled_window;
+mod song;
 mod utils;
 mod window;
 
