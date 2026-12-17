@@ -79,38 +79,49 @@ Adw.Bin main_box {
   ]
 
   Overlay overlay {
-    Adw.OverlaySplitView split_view {
-      name: "split_view";
-      max-sidebar-width: 280.0;
-      sidebar-width-fraction: 0.4;
-      pin-sidebar: false;
-      enable-hide-gesture: false;
+    Box main_column {
+      orientation: vertical;
+      spacing: 0;
 
-      content: Adw.ToolbarView main_toolbar {
-        [top]
-        Adw.HeaderBar {
-          title-widget: Box {
-            orientation: vertical;
+      Adw.OverlaySplitView split_view {
+        name: "split_view";
+        max-sidebar-width: 280.0;
+        sidebar-width-fraction: 0.4;
+        pin-sidebar: false;
+        enable-hide-gesture: false;
+        vexpand: true;
 
-            Label main_title {
-              styles [
-                "heading",
-              ]
+        content: Adw.ToolbarView main_toolbar {
+          [top]
+          Adw.HeaderBar {
+            title-widget: Box {
+              orientation: vertical;
 
-              label: _("");
-              ellipsize: end;
-            }
+              Label main_title {
+                styles [
+                  "heading",
+                ]
 
-            Label main_subtitle {
-              styles [
-                "caption",
-              ]
+                label: _("");
+                ellipsize: end;
+              }
 
-              ellipsize: end;
-            }
-          };
-        }
-      };
+              Label main_subtitle {
+                styles [
+                  "caption",
+                ]
+
+                ellipsize: end;
+              }
+            };
+          }
+        };
+      }
+
+      Box marquee_dock {
+        orientation: vertical;
+        name: "marquee_dock";
+      }
     }
   }
 }

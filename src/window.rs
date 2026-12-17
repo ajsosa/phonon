@@ -10,7 +10,7 @@ use gtk::{
 use std::thread;
 
 use crate::{
-    album::AlbumObj, artist::ArtistObj, artist_list::ArtistList, discography_view::DiscographyView, marquee::Marquee, models::{MusicLibrary, MusicLoadError}, music_loading::collect_songs, song::SongObj,
+    album::AlbumObj, artist::ArtistObj, artist_list::ArtistList, discography_view::DiscographyView, marquee::Marquee, marquee_dock::MarqueeDock, models::{MusicLibrary, MusicLoadError}, music_loading::collect_songs, song::SongObj,
 };
 
 const WELCOME_PAGE: &str = "welcome";
@@ -18,6 +18,7 @@ const LOADING_PAGE: &str = "loading";
 
 mod imp {
     use std::cell::{OnceCell, RefCell};
+    use std::rc::Rc;
 
     use adw::subclass::application_window::AdwApplicationWindowImpl;
     use glib::subclass::{InitializingObject, object::ObjectImpl, types::ObjectSubclass};
@@ -33,6 +34,7 @@ mod imp {
 
     use crate::artist_list::ArtistList;
     use crate::discography_view::DiscographyView;
+    use crate::marquee_dock::MarqueeDock;
     use crate::models::MusicLibrary;
 
     #[derive(gtk::CompositeTemplate, Default)]
@@ -54,10 +56,13 @@ mod imp {
         pub main_title: TemplateChild<gtk::Label>,
         #[template_child]
         pub main_subtitle: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub marquee_dock: TemplateChild<gtk::Box>,
         pub provider: gtk::CssProvider,
         pub music_library: RefCell<Option<MusicLibrary>>,
         pub artist_list: OnceCell<ArtistList>,
         pub disc_view: OnceCell<DiscographyView>,
+        pub marquee_controller: OnceCell<Rc<MarqueeDock>>,
     }
 
     #[glib::object_subclass()]
@@ -123,13 +128,36 @@ impl Window {
 
         let discography_view = DiscographyView::new(&win);
         win.imp().main_toolbar.set_content(Some(&discography_view));
+
+        let marqueee = Marquee::new();
+        win.imp().overlay.add_overlay(&marqueee);
+
+        let artist_adj = artist_list
+            .scrolled_window()
+            .map(|s| s.inner().vadjustment());
+        let disc_adj = discography_view
+            .scrolled_window()
+            .map(|s| s.inner().vadjustment());
+        if let (Some(artist_adj), Some(disc_adj)) = (artist_adj, disc_adj) {
+            let controller = MarqueeDock::new(
+                &win.imp().overlay.get(),
+                &win.imp().marquee_dock.get(),
+                &marqueee,
+                &artist_adj,
+                &disc_adj,
+            );
+            win.imp()
+                .marquee_controller
+                .set(controller)
+                .expect("Failed to set marquee controller");
+        } else {
+            eprintln!("Failed to wire marquee dock: scrolled windows not ready");
+        }
+
         win.imp()
             .disc_view
             .set(discography_view)
             .expect("Failed to set OnceCell for DiscographyView");
-
-        let marqueee = Marquee::new();
-        win.imp().overlay.add_overlay(&marqueee);
 
         win.imp().app_stack.set_visible_child_name(WELCOME_PAGE);
 
@@ -150,6 +178,10 @@ impl Window {
     }
 
     pub fn artist_clicked(&self, artist: ArtistObj) {
+        if let Some(controller) = self.imp().marquee_controller.get() {
+            controller.on_content_changed();
+        }
+
         self.imp()
             .main_title
             .set_label(artist.artist_name().as_str());

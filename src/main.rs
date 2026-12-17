@@ -10,6 +10,7 @@ mod song;
 mod utils;
 mod window;
 mod marquee;
+mod marquee_dock;
 
 use gtk::{
     gio::prelude::{ApplicationExt, ApplicationExtManual},
@@ -17,7 +18,7 @@ use gtk::{
     prelude::GtkWindowExt,
 };
 
-const APP_ID: &str = "io.binarysystem.phonos";
+const APP_ID: &str = "io.binarysystem.phonon";
 
 fn main() -> glib::ExitCode {
     let app = adw::Application::builder().application_id(APP_ID).build();

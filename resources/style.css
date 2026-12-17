@@ -126,6 +126,15 @@ list.zebra-list row:active {
   backdrop-filter: blur(10px);
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.1);
+  transition-property: background-color, border-radius, border-color;
+  transition-duration: 220ms;
+  transition-timing-function: ease-out;
+}
+
+.marquee.docked {
+  /* background-color: color-mix(in srgb, var(--background-color-2) 50%, transparent); */
+  background: transparent;
+  border-radius: 0;
 }
 
 button.small {

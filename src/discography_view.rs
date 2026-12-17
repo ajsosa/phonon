@@ -31,17 +31,20 @@ mod imp {
     };
 
     use crate::album::AlbumObj;
+    use crate::smooth_scrolled_window::SmoothScrolledWindow;
 
     #[derive(gtk::CompositeTemplate)]
     #[template(file = "resources/discography_view.blp")]
     pub struct DiscographyView {
         pub disc_store: RefCell<gio::ListStore>,
+        pub disc_scroll: RefCell<Option<SmoothScrolledWindow>>,
     }
 
     impl Default for DiscographyView {
         fn default() -> Self {
             Self {
                 disc_store: RefCell::new(gio::ListStore::new::<AlbumObj>()),
+                disc_scroll: RefCell::new(None),
             }
         }
     }
@@ -144,8 +147,13 @@ impl DiscographyView {
         scroll_inner.set_child(Some(&list_box));
 
         dv.imp().disc_store.replace(disc_store);
+        dv.imp().disc_scroll.replace(Some(scroll.clone()));
         dv.append(&scroll);
         dv
+    }
+
+    pub fn scrolled_window(&self) -> Option<SmoothScrolledWindow> {
+        self.imp().disc_scroll.borrow().clone()
     }
 
     pub fn set_albums(&self, albums: &[AlbumObj]) {

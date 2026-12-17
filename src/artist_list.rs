@@ -153,6 +153,10 @@ impl ArtistList {
 
         self.imp().artist_objects.borrow_mut().clear();
     }
+
+    pub fn scrolled_window(&self) -> Option<SmoothScrolledWindow> {
+        self.imp().artist_scrolled_window.borrow().clone()
+    }
 }
 
 fn setup_artist_list(win: &Window, artist_list: &ArtistList) -> SmoothScrolledWindow {
