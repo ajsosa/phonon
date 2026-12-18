@@ -1,12 +1,15 @@
+use async_channel::{Receiver, Sender};
 use gtk::{
-    glib::{self, subclass::types::ObjectSubclassIsExt},
-    prelude::{BoxExt, WidgetExt},
+    glib::{self, clone, object::ObjectExt, subclass::types::ObjectSubclassIsExt},
+    prelude::ToggleButtonExt,
 };
 
+use crate::music_controller::{MusicAction, MusicStatus};
+
 mod imp {
+    use gtk::TemplateChild;
     use gtk::subclass::prelude::WidgetClassExt;
     use gtk::{
-        TemplateChild,
         glib::{
             self,
             subclass::{
@@ -19,10 +22,15 @@ mod imp {
             widget::{CompositeTemplateClass, CompositeTemplateInitializingExt as _, WidgetImpl},
         },
     };
-    
+
     #[derive(gtk::CompositeTemplate, Default)]
     #[template(file = "resources/marquee.blp")]
-    pub struct Marquee {}
+    pub struct Marquee {
+        #[template_child]
+        pub play_button: TemplateChild<gtk::ToggleButton>,
+        #[template_child]
+        pub play_button_image: TemplateChild<gtk::Image>,
+    }
 
     #[glib::object_subclass]
     impl ObjectSubclass for Marquee {
@@ -55,7 +63,46 @@ glib::wrapper! {
 }
 
 impl Marquee {
-    pub fn new() -> Self {
-        glib::Object::builder().build()
+    pub fn new(sender: Sender<MusicAction>, receiver: Receiver<MusicStatus>) -> Self {
+        let marquee = glib::Object::builder::<Marquee>().build();
+
+        let handler = marquee.imp().play_button.connect_toggled(move |button| {
+            if button.is_active() {
+                let _ = sender.try_send(MusicAction::Play { song: None });
+            } else {
+                let _ = sender.try_send(MusicAction::Pause);
+            }
+        });
+
+        glib::spawn_future_local(clone!(
+            #[weak]
+            marquee,
+            async move {
+                while let Ok(msg) = receiver.recv().await {
+                    match msg {
+                        MusicStatus::Playing => {
+                            marquee.imp().play_button.block_signal(&handler);
+                            marquee.imp().play_button.set_active(true);
+                            marquee
+                                .imp()
+                                .play_button_image
+                                .set_icon_name(Some("media-playback-pause-symbolic"));
+                            marquee.imp().play_button.unblock_signal(&handler);
+                        }
+                        MusicStatus::Stopped => {
+                            marquee.imp().play_button.block_signal(&handler);
+                            marquee.imp().play_button.set_active(false);
+                            marquee
+                                .imp()
+                                .play_button_image
+                                .set_icon_name(Some("media-playback-start-symbolic"));
+                            marquee.imp().play_button.unblock_signal(&handler);
+                        }
+                    }
+                }
+            }
+        ));
+
+        marquee
     }
 }

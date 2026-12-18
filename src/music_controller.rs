@@ -1,0 +1,334 @@
+use async_channel::{Receiver, Sender};
+use futures::{StreamExt, stream};
+use gtk::glib::{self, ControlFlow, clone};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    time::Duration,
+};
+
+use crate::song::SongObj;
+
+const VOLUME_FADE_INTERVAL_MS: u64 = 20;
+
+enum ControlEvent {
+    Action(MusicAction),
+    Gst(GstEvent),
+}
+
+pub enum GstEvent {
+    UpdatePosition { position: f64 },
+    SongEnded,
+}
+
+pub enum MusicAction {
+    TogglePlay,
+    Play { song: Option<SongObj> },
+    Stop,
+    Pause,
+    Next,
+    Previous,
+}
+
+pub enum MusicStatus {
+    Playing,
+    Stopped,
+}
+
+pub struct MusicController {
+    action_receiver: Receiver<MusicAction>,
+    action_sender: Sender<MusicAction>,
+    status_sender: Sender<MusicStatus>,
+    gst_event_receiver: Receiver<GstEvent>,
+    gst_event_sender: Sender<GstEvent>,
+    gst_player: gstreamer_play::Play,
+    current_song: Option<SongObj>,
+    volume: f64,
+    previous_volume: f64,
+    previous_volume_adjustment: f64,
+    track_duration: f64,
+    track_remaining: f64,
+    track_total: f64,
+    fade_engine: Rc<RefCell<FadeEngine>>,
+    first_play: Cell<bool>,
+}
+
+impl MusicController {
+    pub fn init_controller(volume: f64) -> (Sender<MusicAction>, Receiver<MusicStatus>) {
+        gstreamer::init().expect("Failed to initialize gstreamer");
+        let gst_player = gstreamer_play::Play::default();
+        gst_player.set_video_track_enabled(false);
+        gst_player.set_volume(0.0);
+
+        let mut new_volume = volume * 0.01;
+        new_volume *= new_volume;
+
+        let (action_sender, action_receiver) = async_channel::unbounded();
+        let (status_sender, status_receiver) = async_channel::unbounded();
+        let (gst_event_sender, gst_event_receiver) = async_channel::unbounded();
+
+        let controller = Self {
+            action_receiver: action_receiver.clone(),
+            action_sender: action_sender.clone(),
+            status_sender: status_sender.clone(),
+            gst_event_receiver,
+            gst_event_sender,
+            gst_player,
+            current_song: None,
+            volume: new_volume,
+            previous_volume: 0.0,
+            previous_volume_adjustment: 0.0,
+            track_duration: 0.0,
+            track_remaining: 0.0,
+            track_total: 0.0,
+            fade_engine: Rc::new(RefCell::new(FadeEngine::new())),
+            first_play: Cell::new(true),
+        };
+
+        controller.init();
+
+        (action_sender, status_receiver)
+    }
+
+    fn init(self) {
+        self.setup_signals();
+
+        let stream = stream::select(
+            self.action_receiver.clone().map(ControlEvent::Action),
+            self.gst_event_receiver.clone().map(ControlEvent::Gst),
+        );
+
+        let status_sender = self.status_sender.clone();
+        glib::spawn_future_local(async move {
+            let mut controller = self;
+            let mut stream = std::pin::pin!(stream);
+            while let Some(event) = stream.next().await {
+                match event {
+                    ControlEvent::Action(action) => {
+                        controller.handle_action(action, status_sender.clone())
+                    }
+                    ControlEvent::Gst(event) => controller.handle_gst_event(event),
+                }
+            }
+        });
+    }
+
+    fn setup_signals(&self) {
+        let bus = self.gst_player.message_bus();
+        let sender = self.gst_event_sender.clone();
+        bus.set_sync_handler(clone!(move |_bus, msg| {
+            let Ok(play_msg) = gstreamer_play::PlayMessage::parse(msg) else {
+                return gstreamer::BusSyncReply::Drop;
+            };
+
+            match play_msg {
+                gstreamer_play::PlayMessage::Error(message) => {
+                    eprintln!("GStreamer error: {}", message.error());
+                }
+                gstreamer_play::PlayMessage::Warning(message) => {
+                    eprintln!("GStreamer warning: {}", message.error());
+                }
+                gstreamer_play::PlayMessage::EndOfStream(_) => {
+                    let _ = sender.try_send(GstEvent::SongEnded);
+                }
+                gstreamer_play::PlayMessage::PositionUpdated(message) => {
+                    if let Some(position) = message.position() {
+                        let pos = position.seconds_f64();
+                        let _ = sender.try_send(GstEvent::UpdatePosition { position: pos });
+                    }
+                }
+                gstreamer_play::PlayMessage::SeekDone(message) => {
+                    if let Some(position) = message.position() {
+                        let pos = position.seconds_f64();
+                        let _ = sender.try_send(GstEvent::UpdatePosition { position: pos });
+                    }
+                }
+                _ => {}
+            }
+
+            gstreamer::BusSyncReply::Drop
+        }));
+    }
+
+    pub fn set_new_song(&mut self, new_song: &SongObj) -> bool {
+        if let Some(current) = self.current_song.as_ref() {
+            if *current == *new_song {
+                return false;
+            }
+
+            current.set_active(false);
+        }
+
+        self.current_song = Some(new_song.clone());
+        new_song.set_active(true);
+
+        self.gst_player.stop();
+        self.track_duration = new_song.duration() as f64;
+        self.track_remaining = self.track_duration;
+        self.track_total = self.track_duration;
+
+        if let Some(file_path) = new_song.file_uri().to_str() {
+            self.gst_player.set_uri(Some(file_path));
+        } else {
+            eprintln!("Failed to set track uri");
+        }
+
+        true
+    }
+
+    pub fn play(&self) {
+        if self.first_play.get() {
+            self.gst_player.set_volume(self.volume);
+            self.gst_player.play();
+            self.first_play.set(false);
+        }
+
+        if self.fade_engine.borrow().fading_in {
+            return;
+        }
+
+        let gst_player = self.gst_player.clone();
+        let engine = Rc::clone(&self.fade_engine);
+
+        {
+            let mut engine = self.fade_engine.borrow_mut();
+            engine.target_volume = self.volume;
+            engine.fading_in = true;
+            engine.fade_in_step = 0;
+            engine.start_volume = self.gst_player.volume();
+            engine.playing_state = MusicStatus::Playing;
+        }
+
+        self.gst_player.play();
+
+        glib::timeout_add_local(Duration::from_millis(VOLUME_FADE_INTERVAL_MS), move || {
+            let mut engine = engine.borrow_mut();
+            engine.tick(&gst_player)
+        });
+    }
+
+    pub fn pause(&mut self, stop: bool) {
+        if self.fade_engine.borrow().fading_in {
+            self.fade_engine.borrow_mut().fading_in = false;
+        }
+
+        let gst_player = self.gst_player.clone();
+        let engine = Rc::clone(&self.fade_engine);
+
+        {
+            let mut engine = self.fade_engine.borrow_mut();
+            engine.target_volume = 0.0;
+            engine.fading_out = true;
+            engine.fade_out_step = 0;
+            engine.stop = stop;
+            engine.start_volume = self.gst_player.volume();
+        }
+
+        glib::timeout_add_local(Duration::from_millis(VOLUME_FADE_INTERVAL_MS), move || {
+            let mut engine = engine.borrow_mut();
+            engine.tick(&gst_player)
+        });
+    }
+
+    fn handle_action(&mut self, action: MusicAction, sender: Sender<MusicStatus>) {
+        match action {
+            MusicAction::TogglePlay => {
+                println!("toggle");
+            }
+            MusicAction::Play { song } => {
+                if let Some(song) = song {
+                    self.set_new_song(&song);
+                }
+                let _ = sender.try_send(MusicStatus::Playing);
+                self.play();
+            }
+            MusicAction::Stop => println!("stop"),
+            MusicAction::Pause => {
+                let _ = sender.try_send(MusicStatus::Stopped);
+                self.pause(false)
+            }
+            MusicAction::Next => println!("next"),
+            MusicAction::Previous => println!("previous"),
+        }
+    }
+
+    fn handle_gst_event(&mut self, event: GstEvent) {
+        match event {
+            GstEvent::UpdatePosition { .. } => {}
+            GstEvent::SongEnded => println!("song ended"),
+        }
+    }
+}
+
+struct FadeEngine {
+    fading_in: bool,
+    fading_out: bool,
+    fade_in_step: i32,
+    fade_out_step: i32,
+    start_volume: f64,
+    target_volume: f64,
+    stop: bool,
+    playing_state: MusicStatus,
+}
+
+impl FadeEngine {
+    fn new() -> Self {
+        Self {
+            fading_in: false,
+            fading_out: false,
+            fade_in_step: 0,
+            fade_out_step: 0,
+            start_volume: 0.0,
+            target_volume: 1.0,
+            stop: false,
+            playing_state: MusicStatus::Stopped,
+        }
+    }
+
+    fn tick(&mut self, gst_player: &gstreamer_play::Play) -> ControlFlow {
+        let fading_in: bool;
+        let step = match self.target_volume {
+            t if t < 0.01 => {
+                fading_in = false;
+                self.fade_out_step += 1;
+                self.fade_out_step
+            }
+            _ => {
+                fading_in = true;
+                self.fade_in_step += 1;
+                self.fade_in_step
+            }
+        };
+
+        let progress = step as f64 * (VOLUME_FADE_INTERVAL_MS as f64 / 200.0);
+        let volume = self.start_volume + (self.target_volume - self.start_volume) * progress;
+
+        let at_target = match fading_in {
+            true => volume >= 1.0,
+            false => volume < 0.01,
+        };
+
+        if progress <= 1.0 && !at_target {
+            gst_player.set_volume(volume);
+            return ControlFlow::Continue;
+        }
+
+        gst_player.set_volume(self.target_volume);
+
+        if !fading_in {
+            self.fading_out = false;
+            self.fade_out_step = 0;
+            self.playing_state = MusicStatus::Stopped;
+            if self.stop {
+                gst_player.stop();
+            } else {
+                gst_player.pause();
+            }
+        } else {
+            self.fading_in = false;
+            self.fade_in_step = 0;
+        }
+
+        ControlFlow::Break
+    }
+}

@@ -12,11 +12,12 @@ use std::thread;
 use crate::{
     album::AlbumObj,
     artist::ArtistObj,
-    artist_list::{self, ArtistList},
+    artist_list::ArtistList,
     discography_view::DiscographyView,
     marquee::Marquee,
     marquee_dock::MarqueeDock,
     models::{MusicLibrary, MusicLoadError},
+    music_controller::MusicController,
     music_loading::collect_songs,
     song::SongObj,
 };
@@ -131,13 +132,15 @@ impl Window {
             eprintln!("Failed to load app theme");
         }
 
+        let (action_sender, state_receiever) = MusicController::init_controller(100.0);
+
         let artist_list = ArtistList::new(&win);
         win.imp().split_view.set_sidebar(Some(&artist_list));
 
-        let discography_view = DiscographyView::new(&win);
+        let discography_view = DiscographyView::new(&win, action_sender.clone());
         win.imp().main_toolbar.set_content(Some(&discography_view));
 
-        let marqueee = Marquee::new();
+        let marqueee = Marquee::new(action_sender.clone(), state_receiever.clone());
         win.imp().overlay.add_overlay(&marqueee);
 
         let artist_sw = artist_list.scrolled_window();
@@ -224,8 +227,6 @@ impl Window {
                         Some(mut music_lib) => {
                             let mut artist_objs: Vec<ArtistObj> = vec![];
 
-                            // let mut i = 0;
-                            // let mut album_index = 0;
                             let artists = match music_lib.artists.as_ref() {
                                 Some(a) => a,
                                 None => {

@@ -1,3 +1,4 @@
+use async_channel::Sender;
 use gtk::{
     gio,
     glib::{self, clone, object::Cast, subclass::types::ObjectSubclassIsExt},
@@ -7,6 +8,7 @@ use gtk::{
 use crate::{
     album::AlbumObj,
     album_item::AlbumItem,
+    music_controller::MusicAction,
     smooth_scrolled_window::SmoothScrolledWindow,
     utils::{format_time_to_mins, set_cover_art_on_stack},
     window::Window,
@@ -80,7 +82,7 @@ glib::wrapper! {
 }
 
 impl DiscographyView {
-    pub fn new(win: &Window) -> Self {
+    pub fn new(win: &Window, sender: Sender<MusicAction>) -> Self {
         let dv = glib::Object::builder::<DiscographyView>().build();
 
         let scroll = SmoothScrolledWindow::new();
@@ -100,7 +102,7 @@ impl DiscographyView {
                     .downcast_ref::<AlbumObj>()
                     .expect("Factory item should be an AlbumObj");
 
-                let entry = AlbumItem::new(&album.get_songs());
+                let entry = AlbumItem::new(&album.get_songs(), sender.clone());
                 let imp = entry.imp();
                 let cover_stack = imp.cover_stack.get();
                 set_cover_art_on_stack(&win, &cover_stack, album.cover_hash().as_str());

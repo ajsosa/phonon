@@ -12,8 +12,6 @@ use crate::utils::set_cover_art_on_stack;
 use crate::{artist::ArtistObj, smooth_scrolled_window::SmoothScrolledWindow, window::Window};
 
 mod imp {
-    use std::cell::{OnceCell, RefCell};
-
     use super::*;
     use glib::subclass::prelude::{ObjectImpl, ObjectSubclass};
     use gtk::{
@@ -23,6 +21,7 @@ mod imp {
             WidgetClassExt, WidgetImpl,
         },
     };
+    use std::cell::{OnceCell, RefCell};
 
     #[derive(gtk::CompositeTemplate, Default)]
     #[template(file = "resources/artist_list.blp")]
@@ -195,7 +194,6 @@ fn setup_artist_list(win: &Window, artist_list: &ArtistList) -> SmoothScrolledWi
     );
     list_box.bind_model(Some(&lmt), factory);
 
-    // TODO: Finish clicking action
     list_box.connect_row_activated(clone!(
         #[weak(rename_to = store)]
         lmt,

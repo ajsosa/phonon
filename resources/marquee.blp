@@ -27,7 +27,9 @@ template $Marquee: Box {
         valign: center;
         overflow: hidden;
 
-        styles ["cover"]
+        styles [
+          "cover",
+        ]
       }
     };
 
@@ -56,16 +58,19 @@ template $Marquee: Box {
           }
         }
 
-        ToggleButton {
+        ToggleButton play_button {
           margin-start: 10;
           margin-end: 10;
           halign: center;
           valign: center;
-          icon-name: "media-playback-start-symbolic";
 
           styles [
             "circular",
           ]
+
+          Image play_button_image {
+            icon-name: "media-playback-start-symbolic";
+          }
         }
 
         Button {

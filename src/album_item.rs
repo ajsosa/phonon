@@ -1,9 +1,11 @@
+use async_channel::Sender;
 use gtk::{
-    glib::{self, subclass::types::ObjectSubclassIsExt},
-    prelude::{BoxExt, WidgetExt},
+    gio::{self, prelude::ListModelExt},
+    glib::{self, clone, object::Cast, subclass::types::ObjectSubclassIsExt},
+    prelude::{BoxExt, ListBoxRowExt, WidgetExt},
 };
 
-use crate::{song::SongObj, utils::format_time};
+use crate::{music_controller::MusicAction, song::SongObj, utils::format_time};
 
 mod imp {
     use gtk::subclass::prelude::WidgetClassExt;
@@ -70,13 +72,37 @@ glib::wrapper! {
 }
 
 impl AlbumItem {
-    pub fn new(songs: &[SongObj]) -> Self {
+    pub fn new(songs: &[SongObj], sender: Sender<MusicAction>) -> Self {
         let item = glib::Object::builder::<AlbumItem>().build();
         item.imp().cover_stack.set_visible_child_name("no-cover");
 
+        let song_store = gio::ListStore::new::<SongObj>();
+        let lmt = gtk::FilterListModel::new(Some(song_store.clone()), None::<gtk::Filter>);
+
+        let factory = |item: &glib::Object| -> gtk::Widget {
+            let song = item
+                .downcast_ref::<SongObj>()
+                .expect("Factory item should be a SongObj");
+            create_song_item(song.clone()).upcast()
+        };
+        item.imp().song_list.bind_model(Some(&lmt), factory);
+
         for song in songs.iter() {
-            item.imp().song_list.append(&create_song_item(song.clone()));
+            song_store.append(song);
         }
+
+        item.imp().song_list.connect_row_activated(clone!(
+            #[weak(rename_to = store)]
+            lmt,
+            move |_list, row| {
+                let index = row.index() as u32;
+                let song_cast = store
+                    .item(index)
+                    .and_then(|a| a.dynamic_cast::<SongObj>().ok());
+                let song = song_cast.expect("Song object should be a SongObj");
+                let _ = sender.try_send(MusicAction::Play { song: Some(song) });
+            }
+        ));
 
         item
     }
@@ -105,6 +131,16 @@ fn create_song_item(song: SongObj) -> gtk::Box {
     track_name.set_hexpand(true);
     track_name.set_ellipsize(gtk::pango::EllipsizeMode::End);
     entry_box.append(&track_name);
+
+    let playing_image = gtk::Image::new();
+    playing_image.set_icon_name(Some("audio-headphones-symbolic"));
+    playing_image.set_pixel_size(16);
+    playing_image.set_valign(gtk::Align::Center);
+    playing_image.set_halign(gtk::Align::Center);
+    playing_image.set_opacity(0.0);
+    playing_image.set_margin_end(10);
+    song.set_playing_image(playing_image.clone());
+    entry_box.append(&playing_image);
 
     let duration = gtk::Label::new(Some(format_time(song.duration(), false).as_str()));
     duration.set_halign(gtk::Align::End);
