@@ -10,7 +10,15 @@ use gtk::{
 use std::thread;
 
 use crate::{
-    album::AlbumObj, artist::ArtistObj, artist_list::ArtistList, discography_view::DiscographyView, marquee::Marquee, marquee_dock::MarqueeDock, models::{MusicLibrary, MusicLoadError}, music_loading::collect_songs, song::SongObj,
+    album::AlbumObj,
+    artist::ArtistObj,
+    artist_list::{self, ArtistList},
+    discography_view::DiscographyView,
+    marquee::Marquee,
+    marquee_dock::MarqueeDock,
+    models::{MusicLibrary, MusicLoadError},
+    music_loading::collect_songs,
+    song::SongObj,
 };
 
 const WELCOME_PAGE: &str = "welcome";
@@ -132,19 +140,24 @@ impl Window {
         let marqueee = Marquee::new();
         win.imp().overlay.add_overlay(&marqueee);
 
-        let artist_adj = artist_list
-            .scrolled_window()
-            .map(|s| s.inner().vadjustment());
-        let disc_adj = discography_view
-            .scrolled_window()
-            .map(|s| s.inner().vadjustment());
-        if let (Some(artist_adj), Some(disc_adj)) = (artist_adj, disc_adj) {
+        let artist_sw = artist_list.scrolled_window();
+        let disc_sw = discography_view.scrolled_window();
+        let artist_adj = artist_sw.as_ref().map(|s| s.inner().vadjustment());
+        let disc_adj = disc_sw.as_ref().map(|s| s.inner().vadjustment());
+
+        if let Some(artist_adj) = artist_adj
+            && let Some(disc_adj) = disc_adj
+            && let Some(artist_sw) = artist_sw
+            && let Some(disc_sw) = disc_sw
+        {
             let controller = MarqueeDock::new(
                 &win.imp().overlay.get(),
                 &win.imp().marquee_dock.get(),
                 &marqueee,
                 &artist_adj,
                 &disc_adj,
+                &artist_sw,
+                &disc_sw,
             );
             win.imp()
                 .marquee_controller
