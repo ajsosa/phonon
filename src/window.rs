@@ -46,6 +46,7 @@ mod imp {
     use crate::discography_view::DiscographyView;
     use crate::marquee_dock::MarqueeDock;
     use crate::models::MusicLibrary;
+    use crate::song::SongObj;
 
     #[derive(gtk::CompositeTemplate, Default)]
     #[template(file = "resources/window.blp")]
@@ -73,6 +74,7 @@ mod imp {
         pub artist_list: OnceCell<ArtistList>,
         pub disc_view: OnceCell<DiscographyView>,
         pub marquee_controller: OnceCell<Rc<MarqueeDock>>,
+        pub songs: RefCell<Vec<SongObj>>,
     }
 
     #[glib::object_subclass()]
@@ -133,7 +135,7 @@ impl Window {
             eprintln!("Failed to load app theme");
         }
 
-        let (action_sender, mut state_receiever) = MusicController::init_controller(100.0);
+        let (action_sender, mut state_receiever) = MusicController::init_controller(&win, 100.0);
 
         let artist_list = ArtistList::new(&win);
         win.imp().split_view.set_sidebar(Some(&artist_list));
@@ -262,6 +264,7 @@ impl Window {
                     match msg {
                         Some(mut music_lib) => {
                             let mut artist_objs: Vec<ArtistObj> = vec![];
+                            let mut song_objs: Vec<SongObj> = vec![];
 
                             let artists = match music_lib.artists.as_ref() {
                                 Some(a) => a,
@@ -296,7 +299,9 @@ impl Window {
 
                                     for song in songs.iter() {
                                         let song_obj = SongObj::from_model(song);
-                                        album_obj.add_song(song_obj);
+                                        song_obj.set_artist_obj(artist_obj.clone());
+                                        album_obj.add_song(song_obj.clone());
+                                        song_objs.push(song_obj);
                                     }
 
                                     artist_obj.add_album(album_obj);
@@ -306,6 +311,7 @@ impl Window {
                             }
 
                             music_lib.artists = None;
+                            win.imp().songs.replace(song_objs);
 
                             if let Some(artist_list) = win.imp().artist_list.get() {
                                 artist_list.set_artists(artist_objs);

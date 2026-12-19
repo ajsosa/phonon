@@ -1,6 +1,6 @@
 use gtk::{
     glib::{self, clone, object::ObjectExt, subclass::types::ObjectSubclassIsExt},
-    prelude::ToggleButtonExt,
+    prelude::{ButtonExt, ToggleButtonExt},
 };
 
 use crate::{
@@ -39,6 +39,10 @@ mod imp {
         pub song_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub artist_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub next_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub prev_button: TemplateChild<gtk::Button>,
     }
 
     #[glib::object_subclass]
@@ -79,12 +83,23 @@ impl Marquee {
     ) -> Self {
         let marquee = glib::Object::builder::<Marquee>().build();
 
+        let tx = sender.clone();
         let handler = marquee.imp().play_button.connect_toggled(move |button| {
             if button.is_active() {
-                let _ = sender.try_send(MusicAction::Play { song: None });
+                let _ = tx.try_send(MusicAction::Play { song: None });
             } else {
-                let _ = sender.try_send(MusicAction::Pause);
+                let _ = tx.try_send(MusicAction::Pause);
             }
+        });
+
+        let tx2 = sender.clone();
+        marquee.imp().next_button.connect_clicked(move |_| {
+            let _ = tx2.try_send(MusicAction::Next);
+        });
+
+        let tx3 = sender.clone();
+        marquee.imp().prev_button.connect_clicked(move |_| {
+            let _ = tx3.try_send(MusicAction::Previous);
         });
 
         glib::spawn_future_local(clone!(

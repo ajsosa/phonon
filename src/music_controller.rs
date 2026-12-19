@@ -1,12 +1,12 @@
 use futures::{StreamExt, stream};
-use gtk::glib::{self, ControlFlow, clone};
+use gtk::glib::{self, ControlFlow, clone, subclass::types::ObjectSubclassIsExt};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
     time::Duration,
 };
 
-use crate::song::SongObj;
+use crate::{song::SongObj, window::Window};
 
 const VOLUME_FADE_INTERVAL_MS: u64 = 20;
 
@@ -37,6 +37,7 @@ pub enum MusicStatus {
 
 pub struct MusicController {
     action_receiver: async_channel::Receiver<MusicAction>,
+    action_sender: async_channel::Sender<MusicAction>,
     status_sender: async_broadcast::Sender<MusicStatus>,
     gst_event_receiver: async_channel::Receiver<GstEvent>,
     gst_event_sender: async_channel::Sender<GstEvent>,
@@ -54,6 +55,7 @@ pub struct MusicController {
 
 impl MusicController {
     pub fn init_controller(
+        win: &Window,
         volume: f64,
     ) -> (
         async_channel::Sender<MusicAction>,
@@ -73,6 +75,7 @@ impl MusicController {
 
         let controller = Self {
             action_receiver: action_receiver.clone(),
+            action_sender: action_sender.clone(),
             status_sender: status_sender.clone(),
             gst_event_receiver,
             gst_event_sender,
@@ -88,12 +91,12 @@ impl MusicController {
             first_play: Cell::new(true),
         };
 
-        controller.init();
+        controller.init(win);
 
         (action_sender, status_receiver)
     }
 
-    fn init(self) {
+    fn init(self, win: &Window) {
         self.setup_signals();
 
         let stream = stream::select(
@@ -102,18 +105,22 @@ impl MusicController {
         );
 
         let status_sender = self.status_sender.clone();
-        glib::spawn_future_local(async move {
-            let mut controller = self;
-            let mut stream = std::pin::pin!(stream);
-            while let Some(event) = stream.next().await {
-                match event {
-                    ControlEvent::Action(action) => {
-                        controller.handle_action(action, status_sender.clone())
+        glib::spawn_future_local(clone!(
+            #[weak]
+            win,
+            async move {
+                let mut controller = self;
+                let mut stream = std::pin::pin!(stream);
+                while let Some(event) = stream.next().await {
+                    match event {
+                        ControlEvent::Action(action) => {
+                            controller.handle_action(&win, action, status_sender.clone())
+                        }
+                        ControlEvent::Gst(event) => controller.handle_gst_event(event),
                     }
-                    ControlEvent::Gst(event) => controller.handle_gst_event(event),
                 }
             }
-        });
+        ));
     }
 
     fn setup_signals(&self) {
@@ -233,7 +240,14 @@ impl MusicController {
         });
     }
 
-    fn handle_action(&mut self, action: MusicAction, sender: async_broadcast::Sender<MusicStatus>) {
+    // TODO: Is there a better way than to pass the whole damn window?
+    // Maybe music controller should own the song list?
+    fn handle_action(
+        &mut self,
+        win: &Window,
+        action: MusicAction,
+        sender: async_broadcast::Sender<MusicStatus>,
+    ) {
         match action {
             MusicAction::TogglePlay => {
                 println!("toggle");
@@ -247,20 +261,50 @@ impl MusicController {
                 let _ = sender.try_broadcast(MusicStatus::Playing { song: song_clone });
                 self.play();
             }
-            MusicAction::Stop => println!("stop"),
-            MusicAction::Pause => {
+            MusicAction::Stop | MusicAction::Pause => {
                 let _ = sender.try_broadcast(MusicStatus::Stopped);
                 self.pause(false)
             }
-            MusicAction::Next => println!("next"),
-            MusicAction::Previous => println!("previous"),
+            MusicAction::Next => {
+                if let Some(song) = self.current_song.as_ref() {
+                    if song.index() as usize == win.imp().songs.borrow().len() - 1 {
+                        let _ = self.status_sender.try_broadcast(MusicStatus::Stopped);
+                        return;
+                    }
+
+                    let song_guard = win.imp().songs.borrow();
+                    let new_song = song_guard.get(song.index() as usize + 1);
+                    if let Some(new_song) = new_song {
+                        let _ = self.action_sender.try_send(MusicAction::Play {
+                            song: Some(new_song.clone()),
+                        });
+                    }
+                }
+            }
+            MusicAction::Previous => {
+                if let Some(song) = self.current_song.as_ref() {
+                    if song.index() == 0 {
+                        return;
+                    }
+
+                    let song_guard = win.imp().songs.borrow();
+                    let new_song = song_guard.get(song.index() as usize - 1);
+                    if let Some(new_song) = new_song {
+                        let _ = self.action_sender.try_send(MusicAction::Play {
+                            song: Some(new_song.clone()),
+                        });
+                    }
+                }
+            }
         }
     }
 
     fn handle_gst_event(&mut self, event: GstEvent) {
         match event {
             GstEvent::UpdatePosition { .. } => {}
-            GstEvent::SongEnded => println!("song ended"),
+            GstEvent::SongEnded => {
+                let _ = self.action_sender.try_send(MusicAction::Next);
+            }
         }
     }
 }

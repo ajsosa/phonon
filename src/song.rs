@@ -1,6 +1,5 @@
-use crate::album::AlbumObj;
+use crate::artist::ArtistObj;
 use crate::utils::animate_opacity;
-// use crate::wave_form::Peak;
 use adw::subclass::prelude::*;
 use glib::ParamSpecBuilderExt;
 use glib::prelude::ObjectExt;
@@ -17,9 +16,8 @@ const SONG_OBJ: &str = "SongObj";
 
 mod imp {
     use super::*;
-    use crate::album::AlbumObj;
+    use crate::artist::ArtistObj;
     use crate::utils::{print_gobject_prop_set_err, print_gobject_prop_set_err_or_none};
-    // use crate::wave_form::Peak;
     use gtk::prelude::ToValue;
     use std::path::PathBuf;
 
@@ -79,7 +77,7 @@ mod imp {
         pub active: Cell<bool>,
         pub opacity: Cell<f32>,
         pub opacity_binding: RefCell<Option<glib::Binding>>,
-        pub album_obj: RefCell<Option<AlbumObj>>,
+        pub artist_obj: RefCell<Option<ArtistObj>>,
         pub playing_image: RefCell<Option<gtk::Image>>,
         pub fade_timeout: Rc<RefCell<Option<glib::SourceId>>>,
     }
@@ -102,7 +100,7 @@ mod imp {
                 active: Cell::new(false),
                 opacity: Cell::new(0.0),
                 opacity_binding: RefCell::new(None),
-                album_obj: RefCell::new(None),
+                artist_obj: RefCell::new(None),
                 playing_image: RefCell::new(None),
                 fade_timeout: Rc::new(RefCell::new(None)),
             }
@@ -302,6 +300,9 @@ impl SongObj {
         }
 
         self.set_property("active", glib::Value::from(active));
+        if let Some(artist) = self.get_artist_obj() {
+            artist.set_active(active);
+        }
         //self.notify("opacity");
     }
 
@@ -313,20 +314,16 @@ impl SongObj {
     //     *self.imp().peaks.borrow_mut() = Some(peaks);
     // }
 
-    pub fn set_album_obj(&self, album_obj: AlbumObj) {
-        *self.imp().album_obj.borrow_mut() = Some(album_obj);
+    pub fn set_artist_obj(&self, artist_obj: ArtistObj) {
+        *self.imp().artist_obj.borrow_mut() = Some(artist_obj);
     }
 
-    pub fn get_album_obj(&self) -> Option<AlbumObj> {
-        self.imp().album_obj.borrow().clone()
+    pub fn get_artist_obj(&self) -> Option<ArtistObj> {
+        self.imp().artist_obj.borrow().clone()
     }
 
     pub fn set_playing_image(&self, image: gtk::Image) {
         *self.imp().playing_image.borrow_mut() = Some(image);
-    }
-
-    pub fn get_playing_image(&self) -> Option<gtk::Image> {
-        self.imp().playing_image.borrow().clone()
     }
 
     // pub fn load_peaks(&self) -> Option<async_channel::Receiver<Vec<Peak>>> {

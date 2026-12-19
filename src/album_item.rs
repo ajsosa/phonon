@@ -121,7 +121,7 @@ fn create_song_item(song: SongObj) -> gtk::Box {
         .build();
     main_box.append(&entry_box);
 
-    let track_label = gtk::Label::new(Some(format!("{}", song.track_number()).as_str()));
+    let track_label = gtk::Label::new(Some(format!("{:2}", song.track_number()).as_str()));
     track_label.set_margin_end(20);
     track_label.add_css_class("dim-label");
     entry_box.append(&track_label);
@@ -148,6 +148,7 @@ fn create_song_item(song: SongObj) -> gtk::Box {
     duration.set_halign(gtk::Align::End);
     duration.set_margin_end(10);
     duration.add_css_class("dim-label");
+    duration.add_css_class("monospace");
     entry_box.append(&duration);
 
     main_box
