@@ -209,36 +209,38 @@ template $Marquee: Box {
       spacing: 10;
       margin-end: 10;
 
-      Button volume_button {
-        icon-name: "audio-volume-medium-symbolic";
+      Box {
+        Button volume_button {
+          icon-name: "audio-volume-medium-symbolic";
 
-        styles [
-          "circular",
-        ]
-      }
+          styles [
+            "circular",
+          ]
+        }
 
-      Popover volume_popover {
-        position: top;
+        Popover volume_popover {
+          position: top;
 
-        [content]
-        Adw.Bin {
-          hexpand: true;
-          vexpand: true;
-
-          Scale {
-            orientation: horizontal;
+          [content]
+          Adw.Bin {
             hexpand: true;
             vexpand: true;
-            width-request: 200;
 
-            adjustment: Adjustment volume_adj {
-              lower: 0.0;
-              upper: 100.0;
-              value: 100.0;
-              step-increment: 0.05;
-              page-increment: 0.0;
-              page-size: 1.0;
-            };
+            Scale {
+              orientation: horizontal;
+              hexpand: true;
+              vexpand: true;
+              width-request: 200;
+
+              adjustment: Adjustment volume_adj {
+                lower: 0.0;
+                upper: 100.0;
+                value: 100.0;
+                step-increment: 0.05;
+                page-increment: 0.0;
+                page-size: 1.0;
+              };
+            }
           }
         }
       }
@@ -246,7 +248,9 @@ template $Marquee: Box {
       ToggleButton shuffle_button {
         icon-name: "media-playlist-shuffle-symbolic";
 
-        styles ["circular"]
+        styles [
+          "circular",
+        ]
       }
     };
   }

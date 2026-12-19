@@ -102,12 +102,12 @@ impl Default for SongMetadata {
     }
 }
 
-#[derive(Debug)]
-pub enum MusicSkipError {
-    Borrow,
-    Position,
-    SongBoundary,
-}
+// #[derive(Debug)]
+// pub enum MusicSkipError {
+//     Borrow,
+//     Position,
+//     SongBoundary,
+// }
 
 pub enum MusicLoadError {
     NoSongsFound,

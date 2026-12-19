@@ -5,6 +5,7 @@ use gtk::{
 
 use crate::{
     music_controller::{MusicAction, MusicStatus},
+    song::SongObj,
     utils::{format_time, set_cover_art_on_stack},
     waveform::WaveForm,
     window::Window,
@@ -140,8 +141,10 @@ impl Marquee {
         });
 
         let tx5 = sender.clone();
-        marquee.imp().shuffle_button.connect_toggled(move |button|{
-            let _ = tx5.try_send(MusicAction::Shuffle { val: button.is_active() });
+        marquee.imp().shuffle_button.connect_toggled(move |button| {
+            let _ = tx5.try_send(MusicAction::Shuffle {
+                val: button.is_active(),
+            });
         });
 
         glib::spawn_future_local(clone!(
@@ -152,6 +155,9 @@ impl Marquee {
             async move {
                 while let Ok(msg) = receiver.recv().await {
                     match msg {
+                        MusicStatus::SongSet { song } => {
+                            marquee.update_marquee(&win, song);
+                        }
                         MusicStatus::Playing { song } => {
                             marquee.imp().play_button.block_signal(&handler);
                             marquee.imp().play_button.set_active(true);
@@ -161,39 +167,7 @@ impl Marquee {
                                 .set_icon_name(Some("media-playback-pause-symbolic"));
 
                             if let Some(song) = song {
-                                set_cover_art_on_stack(
-                                    &win,
-                                    &marquee.imp().album_cover_stack,
-                                    song.clone().cover_hash().as_str(),
-                                );
-                                marquee
-                                    .imp()
-                                    .song_label
-                                    .set_label(song.song_name().as_str());
-                                marquee
-                                    .imp()
-                                    .artist_label
-                                    .set_label(song.artist_name().as_str());
-
-                                if let Some(peaks) = song.peaks() {
-                                    if let Some(waveform) = marquee.imp().waveform.borrow().as_ref()
-                                    {
-                                        waveform.set_peaks(Some(peaks));
-                                    }
-                                } else {
-                                    if let Some(receiver) = song.load_peaks() {
-                                        let waveform = marquee.imp().waveform.borrow().clone();
-                                        let song_ref = song.clone();
-                                        glib::spawn_future_local(clone!(async move {
-                                            if let Ok(peaks) = receiver.recv().await {
-                                                song_ref.set_peaks(peaks.clone());
-                                                if let Some(wf) = waveform {
-                                                    wf.set_peaks(Some(peaks));
-                                                }
-                                            }
-                                        }));
-                                    }
-                                }
+                                marquee.update_marquee(&win, song);
                             }
                             marquee.imp().play_button.unblock_signal(&handler);
                         }
@@ -207,7 +181,7 @@ impl Marquee {
                             marquee.imp().play_button.unblock_signal(&handler);
                         }
                         MusicStatus::UpdatePosition { position, duration } => {
-                            let normalized = position / duration;
+                            // let normalized = position / duration;
                             marquee
                                 .imp()
                                 .elapsed_label
@@ -221,8 +195,6 @@ impl Marquee {
             }
         ));
 
-
-
         let wave = WaveForm::new();
         // wave.set_halign(gtk::Align::Fill);
         // wave.set_valign(gtk::Align::Fill);
@@ -234,5 +206,36 @@ impl Marquee {
         marquee.imp().waveform.replace(Some(wave));
 
         marquee
+    }
+
+    fn update_marquee(&self, win: &Window, song: SongObj) {
+        set_cover_art_on_stack(
+            &win,
+            &self.imp().album_cover_stack,
+            song.clone().cover_hash().as_str(),
+        );
+        self.imp().song_label.set_label(song.song_name().as_str());
+        self.imp()
+            .artist_label
+            .set_label(song.artist_name().as_str());
+
+        if let Some(peaks) = song.peaks() {
+            if let Some(waveform) = self.imp().waveform.borrow().as_ref() {
+                waveform.set_peaks(Some(peaks));
+            }
+        } else {
+            if let Some(receiver) = song.load_peaks() {
+                let waveform = self.imp().waveform.borrow().clone();
+                let song_ref = song.clone();
+                glib::spawn_future_local(clone!(async move {
+                    if let Ok(peaks) = receiver.recv().await {
+                        song_ref.set_peaks(peaks.clone());
+                        if let Some(wf) = waveform {
+                            wf.set_peaks(Some(peaks));
+                        }
+                    }
+                }));
+            }
+        }
     }
 }

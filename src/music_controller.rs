@@ -1,7 +1,5 @@
 use futures::{StreamExt, stream};
-use gtk::glib::{
-    self, ControlFlow, clone, subclass::types::ObjectSubclassIsExt,
-};
+use gtk::glib::{self, ControlFlow, clone, subclass::types::ObjectSubclassIsExt};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -24,6 +22,7 @@ pub enum GstEvent {
 
 pub enum MusicAction {
     TogglePlay,
+    SetSong { song: SongObj },
     Play { song: Option<SongObj> },
     Stop,
     Pause,
@@ -35,6 +34,7 @@ pub enum MusicAction {
 
 #[derive(Clone)]
 pub enum MusicStatus {
+    SongSet { song: SongObj },
     Playing { song: Option<SongObj> },
     Stopped,
     UpdatePosition { position: f64, duration: f64 },
@@ -252,6 +252,10 @@ impl MusicController {
         sender: async_broadcast::Sender<MusicStatus>,
     ) {
         match action {
+            MusicAction::SetSong { song } => {
+                self.set_new_song(&song);
+                let _ = sender.try_broadcast(MusicStatus::SongSet { song });
+            }
             MusicAction::TogglePlay => {
                 println!("toggle");
             }
@@ -275,7 +279,7 @@ impl MusicController {
                         return;
                     }
 
-                    let song_guard = win.imp().songs.borrow(); 
+                    let song_guard = win.imp().songs.borrow();
 
                     let new_song: Option<&SongObj> = if self.shuffle.get() {
                         let count = song_guard.len();
@@ -414,4 +418,3 @@ impl FadeEngine {
         ControlFlow::Break
     }
 }
-

@@ -18,7 +18,7 @@ use crate::{
     marquee::Marquee,
     marquee_dock::MarqueeDock,
     models::{MusicLibrary, MusicLoadError},
-    music_controller::{MusicController, MusicStatus},
+    music_controller::{MusicAction, MusicController, MusicStatus},
     music_loading::collect_songs,
     song::SongObj,
 };
@@ -31,6 +31,7 @@ mod imp {
     use std::rc::Rc;
 
     use adw::subclass::application_window::AdwApplicationWindowImpl;
+    use async_channel::Sender;
     use glib::subclass::{InitializingObject, object::ObjectImpl, types::ObjectSubclass};
     use gtk::TemplateChild;
     use gtk::subclass::{prelude::ApplicationWindowImpl, widget::WidgetImpl, window::WindowImpl};
@@ -46,6 +47,7 @@ mod imp {
     use crate::discography_view::DiscographyView;
     use crate::marquee_dock::MarqueeDock;
     use crate::models::MusicLibrary;
+    use crate::music_controller::MusicAction;
     use crate::song::SongObj;
 
     #[derive(gtk::CompositeTemplate, Default)]
@@ -75,6 +77,7 @@ mod imp {
         pub disc_view: OnceCell<DiscographyView>,
         pub marquee_controller: OnceCell<Rc<MarqueeDock>>,
         pub songs: RefCell<Vec<SongObj>>,
+        pub action_sender: RefCell<Option<Sender<MusicAction>>>,
     }
 
     #[glib::object_subclass()]
@@ -136,6 +139,8 @@ impl Window {
         }
 
         let (action_sender, mut state_receiever) = MusicController::init_controller(&win, 100.0);
+
+        win.imp().action_sender.replace(Some(action_sender.clone()));
 
         let artist_list = ArtistList::new(&win);
         win.imp().split_view.set_sidebar(Some(&artist_list));
@@ -199,37 +204,47 @@ impl Window {
             async move {
                 while let Ok(msg) = state_receiever.recv().await {
                     match msg {
-                        MusicStatus::Playing { song } => {
-                            if let Some(music_lib) = win.imp().music_library.borrow().as_ref()
-                                && let Some(covers) = music_lib.covers.as_ref()
-                                && let Some(song) = song
-                            {
-                                match covers.get(&song.cover_hash()) {
-                                    None => {
-                                        let new_style =
-                                            get_new_style("#222831", "#393E46", "#948979");
-                                        win.imp().provider.load_from_string(&new_style);
-                                    }
-                                    Some(cover) => {
-                                        let p1 = get_color(&cover.palette, 0, "#222831");
-                                        let p2 = get_color(&cover.palette, 1, "#393E46");
-                                        let p3 = get_color(&cover.palette, 2, "#948979");
+                        MusicStatus::SongSet { song } => {
+                            win.set_gradient(song.clone());
 
-                                        let new_style =
-                                            get_new_style(p1.as_str(), p2.as_str(), p3.as_str());
-                                        win.imp().provider.load_from_string(&new_style);
-                                    }
-                                }
+                            if let Some(artist) = song.get_artist_obj() {
+                                win.artist_clicked(artist);
+                            }
+                        }
+                        MusicStatus::Playing { song } => {
+                            if let Some(song) = song {
+                                win.set_gradient(song);
                             }
                         }
                         MusicStatus::Stopped => {}
-                        MusicStatus::UpdatePosition {..} => {}
+                        MusicStatus::UpdatePosition { .. } => {}
                     }
                 }
             }
         ));
 
         win
+    }
+
+    fn set_gradient(&self, song: SongObj) {
+        if let Some(music_lib) = self.imp().music_library.borrow().as_ref()
+            && let Some(covers) = music_lib.covers.as_ref()
+        {
+            match covers.get(&song.cover_hash()) {
+                None => {
+                    let new_style = get_new_style("#222831", "#393E46", "#948979");
+                    self.imp().provider.load_from_string(&new_style);
+                }
+                Some(cover) => {
+                    let p1 = get_color(&cover.palette, 0, "#222831");
+                    let p2 = get_color(&cover.palette, 1, "#393E46");
+                    let p3 = get_color(&cover.palette, 2, "#948979");
+
+                    let new_style = get_new_style(p1.as_str(), p2.as_str(), p3.as_str());
+                    self.imp().provider.load_from_string(&new_style);
+                }
+            }
+        }
     }
 
     pub fn artist_clicked(&self, artist: ArtistObj) {
@@ -373,6 +388,13 @@ impl Window {
         };
 
         artist_list.populate_list()?;
+
+        // TODO: Change this after gsettings implemented to remember song left off on
+        if let Some(sender) = self.imp().action_sender.borrow().as_ref()
+            && let Some(song) = self.imp().songs.borrow().first()
+        {
+            let _ = sender.try_send(MusicAction::SetSong { song: song.clone() });
+        }
 
         self.imp().app_stack.set_visible_child_name("main");
         Ok(())
