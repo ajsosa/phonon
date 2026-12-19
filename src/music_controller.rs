@@ -1,4 +1,3 @@
-use async_channel::{Receiver, Sender};
 use futures::{StreamExt, stream};
 use gtk::glib::{self, ControlFlow, clone};
 use std::{
@@ -30,17 +29,17 @@ pub enum MusicAction {
     Previous,
 }
 
+#[derive(Clone)]
 pub enum MusicStatus {
-    Playing,
+    Playing { song: Option<SongObj> },
     Stopped,
 }
 
 pub struct MusicController {
-    action_receiver: Receiver<MusicAction>,
-    action_sender: Sender<MusicAction>,
-    status_sender: Sender<MusicStatus>,
-    gst_event_receiver: Receiver<GstEvent>,
-    gst_event_sender: Sender<GstEvent>,
+    action_receiver: async_channel::Receiver<MusicAction>,
+    status_sender: async_broadcast::Sender<MusicStatus>,
+    gst_event_receiver: async_channel::Receiver<GstEvent>,
+    gst_event_sender: async_channel::Sender<GstEvent>,
     gst_player: gstreamer_play::Play,
     current_song: Option<SongObj>,
     volume: f64,
@@ -54,7 +53,12 @@ pub struct MusicController {
 }
 
 impl MusicController {
-    pub fn init_controller(volume: f64) -> (Sender<MusicAction>, Receiver<MusicStatus>) {
+    pub fn init_controller(
+        volume: f64,
+    ) -> (
+        async_channel::Sender<MusicAction>,
+        async_broadcast::Receiver<MusicStatus>,
+    ) {
         gstreamer::init().expect("Failed to initialize gstreamer");
         let gst_player = gstreamer_play::Play::default();
         gst_player.set_video_track_enabled(false);
@@ -64,12 +68,11 @@ impl MusicController {
         new_volume *= new_volume;
 
         let (action_sender, action_receiver) = async_channel::unbounded();
-        let (status_sender, status_receiver) = async_channel::unbounded();
+        let (status_sender, status_receiver) = async_broadcast::broadcast(16);
         let (gst_event_sender, gst_event_receiver) = async_channel::unbounded();
 
         let controller = Self {
             action_receiver: action_receiver.clone(),
-            action_sender: action_sender.clone(),
             status_sender: status_sender.clone(),
             gst_event_receiver,
             gst_event_sender,
@@ -196,7 +199,7 @@ impl MusicController {
             engine.fading_in = true;
             engine.fade_in_step = 0;
             engine.start_volume = self.gst_player.volume();
-            engine.playing_state = MusicStatus::Playing;
+            engine.playing_state = MusicStatus::Playing { song: None };
         }
 
         self.gst_player.play();
@@ -230,21 +233,23 @@ impl MusicController {
         });
     }
 
-    fn handle_action(&mut self, action: MusicAction, sender: Sender<MusicStatus>) {
+    fn handle_action(&mut self, action: MusicAction, sender: async_broadcast::Sender<MusicStatus>) {
         match action {
             MusicAction::TogglePlay => {
                 println!("toggle");
             }
             MusicAction::Play { song } => {
+                let mut song_clone = None;
                 if let Some(song) = song {
                     self.set_new_song(&song);
+                    song_clone = Some(song.clone());
                 }
-                let _ = sender.try_send(MusicStatus::Playing);
+                let _ = sender.try_broadcast(MusicStatus::Playing { song: song_clone });
                 self.play();
             }
             MusicAction::Stop => println!("stop"),
             MusicAction::Pause => {
-                let _ = sender.try_send(MusicStatus::Stopped);
+                let _ = sender.try_broadcast(MusicStatus::Stopped);
                 self.pause(false)
             }
             MusicAction::Next => println!("next"),

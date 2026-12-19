@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use adw::gdk::Display;
+use color_thief::Color;
 use gio::glib::subclass::types::ObjectSubclassIsExt;
 use gtk::{
     gio,
@@ -17,7 +18,7 @@ use crate::{
     marquee::Marquee,
     marquee_dock::MarqueeDock,
     models::{MusicLibrary, MusicLoadError},
-    music_controller::MusicController,
+    music_controller::{MusicController, MusicStatus},
     music_loading::collect_songs,
     song::SongObj,
 };
@@ -132,7 +133,7 @@ impl Window {
             eprintln!("Failed to load app theme");
         }
 
-        let (action_sender, state_receiever) = MusicController::init_controller(100.0);
+        let (action_sender, mut state_receiever) = MusicController::init_controller(100.0);
 
         let artist_list = ArtistList::new(&win);
         win.imp().split_view.set_sidebar(Some(&artist_list));
@@ -140,7 +141,7 @@ impl Window {
         let discography_view = DiscographyView::new(&win, action_sender.clone());
         win.imp().main_toolbar.set_content(Some(&discography_view));
 
-        let marqueee = Marquee::new(action_sender.clone(), state_receiever.clone());
+        let marqueee = Marquee::new(&win, action_sender.clone(), state_receiever.clone());
         win.imp().overlay.add_overlay(&marqueee);
 
         let artist_sw = artist_list.scrolled_window();
@@ -187,6 +188,41 @@ impl Window {
             win,
             move |_| {
                 select_folder(win);
+            }
+        ));
+
+        glib::spawn_future_local(clone!(
+            #[weak]
+            win,
+            async move {
+                while let Ok(msg) = state_receiever.recv().await {
+                    match msg {
+                        MusicStatus::Playing { song } => {
+                            if let Some(music_lib) = win.imp().music_library.borrow().as_ref()
+                                && let Some(covers) = music_lib.covers.as_ref()
+                                && let Some(song) = song
+                            {
+                                match covers.get(&song.cover_hash()) {
+                                    None => {
+                                        let new_style =
+                                            get_new_style("#222831", "#393E46", "#948979");
+                                        win.imp().provider.load_from_string(&new_style);
+                                    }
+                                    Some(cover) => {
+                                        let p1 = get_color(&cover.palette, 0, "#222831");
+                                        let p2 = get_color(&cover.palette, 1, "#393E46");
+                                        let p3 = get_color(&cover.palette, 2, "#948979");
+
+                                        let new_style =
+                                            get_new_style(p1.as_str(), p2.as_str(), p3.as_str());
+                                        win.imp().provider.load_from_string(&new_style);
+                                    }
+                                }
+                            }
+                        }
+                        MusicStatus::Stopped => {}
+                    }
+                }
             }
         ));
 
@@ -384,4 +420,29 @@ fn select_folder(win: Window) {
             }
         ),
     );
+}
+
+fn get_new_style(color1: &str, color2: &str, color3: &str) -> String {
+    let css = format!(
+        r#":root {{
+            --background-color-0: {};
+            --background-color-1: {};
+            --background-color-2: {};
+            --background-color-3: var(--window-bg-color);
+            --background-color-4: var(--window-bg-color);
+                        }}"#,
+        color1, color2, color3
+    );
+    format!("{}\n{}", css, include_str!("../resources/style.css"))
+}
+
+fn get_color(colors: &[Color], index: usize, default_color: &str) -> String {
+    match colors.get(index) {
+        Some(c) => quant_color_to_hex(c),
+        None => default_color.to_string(),
+    }
+}
+
+pub fn quant_color_to_hex(color: &Color) -> String {
+    format!("#{:02x}{:02x}{:02x}ff", color.r, color.g, color.b)
 }

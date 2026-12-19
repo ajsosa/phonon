@@ -1,10 +1,13 @@
-use async_channel::{Receiver, Sender};
 use gtk::{
     glib::{self, clone, object::ObjectExt, subclass::types::ObjectSubclassIsExt},
     prelude::ToggleButtonExt,
 };
 
-use crate::music_controller::{MusicAction, MusicStatus};
+use crate::{
+    music_controller::{MusicAction, MusicStatus},
+    utils::set_cover_art_on_stack,
+    window::Window,
+};
 
 mod imp {
     use gtk::TemplateChild;
@@ -30,6 +33,12 @@ mod imp {
         pub play_button: TemplateChild<gtk::ToggleButton>,
         #[template_child]
         pub play_button_image: TemplateChild<gtk::Image>,
+        #[template_child]
+        pub album_cover_stack: TemplateChild<gtk::Stack>,
+        #[template_child]
+        pub song_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub artist_label: TemplateChild<gtk::Label>,
     }
 
     #[glib::object_subclass]
@@ -63,7 +72,11 @@ glib::wrapper! {
 }
 
 impl Marquee {
-    pub fn new(sender: Sender<MusicAction>, receiver: Receiver<MusicStatus>) -> Self {
+    pub fn new(
+        win: &Window,
+        sender: async_channel::Sender<MusicAction>,
+        mut receiver: async_broadcast::Receiver<MusicStatus>,
+    ) -> Self {
         let marquee = glib::Object::builder::<Marquee>().build();
 
         let handler = marquee.imp().play_button.connect_toggled(move |button| {
@@ -77,16 +90,34 @@ impl Marquee {
         glib::spawn_future_local(clone!(
             #[weak]
             marquee,
+            #[weak]
+            win,
             async move {
                 while let Ok(msg) = receiver.recv().await {
                     match msg {
-                        MusicStatus::Playing => {
+                        MusicStatus::Playing { song } => {
                             marquee.imp().play_button.block_signal(&handler);
                             marquee.imp().play_button.set_active(true);
                             marquee
                                 .imp()
                                 .play_button_image
                                 .set_icon_name(Some("media-playback-pause-symbolic"));
+
+                            if let Some(song) = song {
+                                set_cover_art_on_stack(
+                                    &win,
+                                    &marquee.imp().album_cover_stack,
+                                    song.clone().cover_hash().as_str(),
+                                );
+                                marquee
+                                    .imp()
+                                    .song_label
+                                    .set_label(song.song_name().as_str());
+                                marquee
+                                    .imp()
+                                    .artist_label
+                                    .set_label(song.artist_name().as_str());
+                            }
                             marquee.imp().play_button.unblock_signal(&handler);
                         }
                         MusicStatus::Stopped => {

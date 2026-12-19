@@ -21,15 +21,78 @@ template $Marquee: Box {
     start-widget: Box {
       orientation: horizontal;
 
-      Box {
-        margin-start: 10;
-        halign: start;
-        valign: center;
-        overflow: hidden;
+      Stack album_cover_stack {
+        name: "album_cover_stack";
 
-        styles [
-          "cover",
-        ]
+        [child]
+        StackPage no_cover_page {
+          name: "no-cover";
+
+          child: Image {
+            name: "no-cover-img";
+            icon-name: "audio-x-generic-symbolic";
+            overflow: hidden;
+            pixel-size: 32;
+            margin-start: 10;
+
+            styles [
+              "dim-label",
+              "songcover-small",
+              "songcover-small-no-img",
+            ]
+
+            accessibility {
+              label: "Missing album cover";
+            }
+          };
+        }
+
+        [child]
+        StackPage cover_page {
+          name: "cover";
+
+          child: Image {
+            name: "cover-img";
+            margin-start: 10;
+            overflow: hidden;
+            pixel-size: 50;
+            halign: center;
+            valign: center;
+
+            styles [
+              "songcover-small",
+            ]
+
+            accessibility {
+              label: "Album cover";
+            }
+          };
+        }
+      }
+
+      Box {
+        orientation: vertical;
+        valign: center;
+        halign: start;
+        margin-start: 10;
+
+        Label song_label {
+          halign: start;
+          label: _("");
+
+          styles [
+            "heading",
+          ]
+        }
+
+        Label artist_label {
+          halign: start;
+          label: _("");
+
+          styles [
+            "dim-label",
+          ]
+        }
       }
     };
 
