@@ -223,6 +223,7 @@ impl Window {
                             }
                         }
                         MusicStatus::Stopped => {}
+                        MusicStatus::UpdatePosition {..} => {}
                     }
                 }
             }

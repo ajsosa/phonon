@@ -18,6 +18,7 @@ template $Marquee: Box {
     margin-bottom: 5;
     halign: fill;
     hexpand: true;
+    shrink-center-last: true;
 
     start-widget: Box {
       orientation: horizontal;
@@ -111,9 +112,41 @@ template $Marquee: Box {
       Adw.Clamp {
         maximum-size: 400;
 
-        Box waveform_box {
-          halign: fill;
+        Box {
           orientation: vertical;
+          halign: fill;
+
+          Box waveform_box {
+            halign: fill;
+            orientation: vertical;
+          }
+
+          Box {
+            halign: fill;
+            hexpand: true;
+            orientation: horizontal;
+
+            Label elapsed_label {
+              halign: start;
+              hexpand: true;
+              label: _("");
+
+              styles [
+                "caption",
+                "numeric",
+              ]
+            }
+
+            Label remaining_label {
+              halign: end;
+              label: _("");
+
+              styles [
+                "caption",
+                "numeric",
+              ]
+            }
+          }
         }
       }
 
@@ -208,6 +241,12 @@ template $Marquee: Box {
             };
           }
         }
+      }
+
+      ToggleButton shuffle_button {
+        icon-name: "media-playlist-shuffle-symbolic";
+
+        styles ["circular"]
       }
     };
   }

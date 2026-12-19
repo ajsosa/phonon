@@ -5,7 +5,7 @@ use gtk::{
 
 use crate::{
     music_controller::{MusicAction, MusicStatus},
-    utils::set_cover_art_on_stack,
+    utils::{format_time, set_cover_art_on_stack},
     waveform::WaveForm,
     window::Window,
 };
@@ -53,9 +53,15 @@ mod imp {
         #[template_child]
         pub volume_popover: TemplateChild<gtk::Popover>,
         #[template_child]
+        pub shuffle_button: TemplateChild<gtk::ToggleButton>,
+        #[template_child]
         pub volume_adj: TemplateChild<gtk::Adjustment>,
         #[template_child]
         pub waveform_box: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub elapsed_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub remaining_label: TemplateChild<gtk::Label>,
         pub waveform: RefCell<Option<WaveForm>>,
     }
 
@@ -133,6 +139,11 @@ impl Marquee {
             let _ = tx4.try_send(MusicAction::Volume { val: new_volume });
         });
 
+        let tx5 = sender.clone();
+        marquee.imp().shuffle_button.connect_toggled(move |button|{
+            let _ = tx5.try_send(MusicAction::Shuffle { val: button.is_active() });
+        });
+
         glib::spawn_future_local(clone!(
             #[weak]
             marquee,
@@ -195,16 +206,28 @@ impl Marquee {
                                 .set_icon_name(Some("media-playback-start-symbolic"));
                             marquee.imp().play_button.unblock_signal(&handler);
                         }
+                        MusicStatus::UpdatePosition { position, duration } => {
+                            let normalized = position / duration;
+                            marquee
+                                .imp()
+                                .elapsed_label
+                                .set_text(format_time(position as u64, false).as_str());
+                            marquee.imp().remaining_label.set_label(
+                                format_time((duration - position) as u64, true).as_str(),
+                            );
+                        }
                     }
                 }
             }
         ));
 
+
+
         let wave = WaveForm::new();
-        wave.set_halign(gtk::Align::Fill);
-        wave.set_valign(gtk::Align::Fill);
-        // wave.set_hexpand(true);
-        // wave.set_vexpand(true);
+        // wave.set_halign(gtk::Align::Fill);
+        // wave.set_valign(gtk::Align::Fill);
+        wave.set_hexpand(true);
+        wave.set_vexpand(true);
         wave.set_size_request(300, 64);
         wave.set_height_request(50);
         marquee.imp().waveform_box.append(&wave);

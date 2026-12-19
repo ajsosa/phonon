@@ -1,5 +1,7 @@
 use futures::{StreamExt, stream};
-use gtk::glib::{self, ControlFlow, clone, subclass::types::ObjectSubclassIsExt};
+use gtk::glib::{
+    self, ControlFlow, clone, subclass::types::ObjectSubclassIsExt,
+};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -28,12 +30,14 @@ pub enum MusicAction {
     Next,
     Previous,
     Volume { val: f64 },
+    Shuffle { val: bool },
 }
 
 #[derive(Clone)]
 pub enum MusicStatus {
     Playing { song: Option<SongObj> },
     Stopped,
+    UpdatePosition { position: f64, duration: f64 },
 }
 
 pub struct MusicController {
@@ -50,6 +54,7 @@ pub struct MusicController {
     track_total: f64,
     fade_engine: Rc<RefCell<FadeEngine>>,
     first_play: Cell<bool>,
+    shuffle: Cell<bool>,
 }
 
 impl MusicController {
@@ -86,6 +91,7 @@ impl MusicController {
             track_total: 0.0,
             fade_engine: Rc::new(RefCell::new(FadeEngine::new())),
             first_play: Cell::new(true),
+            shuffle: Cell::new(false),
         };
 
         controller.init(win);
@@ -269,8 +275,16 @@ impl MusicController {
                         return;
                     }
 
-                    let song_guard = win.imp().songs.borrow();
-                    let new_song = song_guard.get(song.index() as usize + 1);
+                    let song_guard = win.imp().songs.borrow(); 
+
+                    let new_song: Option<&SongObj> = if self.shuffle.get() {
+                        let count = song_guard.len();
+                        let index = rand::random_range(..count);
+                        song_guard.get(index)
+                    } else {
+                        song_guard.get(song.index() as usize + 1)
+                    };
+
                     if let Some(new_song) = new_song {
                         let _ = self.action_sender.try_send(MusicAction::Play {
                             song: Some(new_song.clone()),
@@ -298,18 +312,29 @@ impl MusicController {
                 let engine = self.fade_engine.borrow();
                 if let MusicStatus::Playing { .. } = engine.playing_state
                     && !engine.fading_in
-  
                     && !engine.fading_out
                 {
                     self.gst_player.set_volume(val);
                 }
+            }
+            MusicAction::Shuffle { val } => {
+                self.shuffle.replace(val);
             }
         }
     }
 
     fn handle_gst_event(&mut self, event: GstEvent) {
         match event {
-            GstEvent::UpdatePosition { .. } => {}
+            GstEvent::UpdatePosition { position } => {
+                if let Some(song) = self.current_song.as_ref() {
+                    let _ = self
+                        .status_sender
+                        .try_broadcast(MusicStatus::UpdatePosition {
+                            position,
+                            duration: song.duration() as f64,
+                        });
+                }
+            }
             GstEvent::SongEnded => {
                 let _ = self.action_sender.try_send(MusicAction::Next);
             }
@@ -389,3 +414,4 @@ impl FadeEngine {
         ControlFlow::Break
     }
 }
+

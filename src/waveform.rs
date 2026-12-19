@@ -8,14 +8,33 @@ type SeekCallback = RefCell<Option<Box<dyn FnMut(f64)>>>;
 
 const Y_SCALE: f32 = 1.0;
 
+// Collapse/expand animation timings, in milliseconds.
+const COLLAPSE_DURATION_MS: f64 = 180.0;
+const EXPAND_DURATION_MS: f64 = 280.0;
+
 #[derive(Debug, Default, Clone, Copy)]
 pub struct Peak {
     pub left: f64,
     pub right: f64,
 }
 
+/// Phase of the collapse/expand waveform animation.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum AnimPhase {
+    #[default]
+    Idle,
+    Collapsing,
+    Expanding,
+}
+
+/// Smoothstep easing curve: eases in and out of the transition.
+fn ease(t: f64) -> f64 {
+    t * t * (3.0 - 2.0 * t)
+}
+
 mod imp {
-    use gtk::prelude::{SnapshotExt, WidgetExt};
+    use glib::subclass::types::ObjectSubclassIsExt;
+    use gtk::prelude::{SnapshotExt, WidgetExt, WidgetExtManual};
     use gtk::{gdk, glib, gsk};
 
     use super::*;
@@ -23,8 +42,10 @@ mod imp {
     pub struct WaveForm {
         peaks: RefCell<Option<Vec<Peak>>>,
         next_peaks: RefCell<Option<Vec<Peak>>>,
-        factor: RefCell<f64>,
-        first_frame_time: RefCell<i64>,
+        anim_phase: RefCell<AnimPhase>,
+        anim_progress: RefCell<f64>,
+        collapse_from: RefCell<f32>,
+        last_frame_time: RefCell<i64>,
         position: RefCell<f64>,
         hover_position: RefCell<f64>,
         pub seek_callback: SeekCallback,
@@ -44,8 +65,10 @@ mod imp {
             Self {
                 peaks: RefCell::new(None),
                 next_peaks: RefCell::new(None),
-                factor: RefCell::new(-1.0),
-                first_frame_time: RefCell::new(0),
+                anim_phase: RefCell::new(AnimPhase::Idle),
+                anim_progress: RefCell::new(0.0),
+                collapse_from: RefCell::new(1.0),
+                last_frame_time: RefCell::new(0),
                 position: RefCell::new(0.0),
                 hover_position: RefCell::new(0.0),
                 seek_callback: RefCell::new(None),
@@ -82,6 +105,10 @@ mod imp {
 
         fn constructed(&self) {
             self.parent_constructed();
+            self.obj().add_tick_callback(|widget, frame_clock| {
+                widget.imp().tick(frame_clock.frame_time());
+                glib::ControlFlow::Continue
+            });
             // setup_gestures(&self.obj());
         }
     }
@@ -117,6 +144,8 @@ mod imp {
                     return;
                 }
 
+                let scale = self.anim_scale();
+
                 let pad = 8.0;
                 let usable_w = w - 2.0 * pad;
                 let x_scale = usable_w / n_peaks as f32;
@@ -132,7 +161,8 @@ mod imp {
                     let amp = sample_peaks[i]
                         .left
                         .max(sample_peaks[i].right)
-                        .clamp(0.0, 1.0) as f32;
+                        .clamp(0.0, 1.0) as f32
+                        * scale;
                     let y = mid - amp * usable_h;
 
                     if i == 0 {
@@ -147,7 +177,8 @@ mod imp {
                     let amp = sample_peaks[i]
                         .left
                         .max(sample_peaks[i].right)
-                        .clamp(0.0, 1.0) as f32;
+                        .clamp(0.0, 1.0) as f32
+                        * scale;
                     let y = mid + amp * usable_h;
 
                     path.line_to(x, y);
@@ -166,18 +197,104 @@ mod imp {
 
     impl WaveForm {
         pub fn set_peaks(&self, peaks: Option<Vec<Peak>>) {
-            if let Some(ref p) = peaks {
-                *self.next_peaks.borrow_mut() = Some(p.clone());
-
-                self.factor.replace(-1.0);
-                self.first_frame_time.replace(-1);
-
-                // let obj = self.obj().clone();
-                // glib::timeout_add_local(std::time::Duration::from_millis(16), move || {
-                //     obj.tick_callback()
-                // });
-                self.peaks.replace(Some(p.clone()));
+            let Some(peaks) = peaks else {
+                *self.peaks.borrow_mut() = None;
+                *self.next_peaks.borrow_mut() = None;
+                *self.anim_phase.borrow_mut() = AnimPhase::Idle;
+                *self.anim_progress.borrow_mut() = 0.0;
+                *self.last_frame_time.borrow_mut() = 0;
                 self.obj().queue_resize();
+                self.obj().queue_draw();
+                return;
+            };
+
+            if self.peaks.borrow().is_some() {
+                // There is a current waveform: collapse it to a flat line,
+                // then expand into the new peaks.
+                *self.next_peaks.borrow_mut() = Some(peaks);
+                // If we are already collapsing, keep collapsing and just
+                // retarget the incoming waveform; otherwise start collapsing
+                // from the current on-screen amplitude.
+                if *self.anim_phase.borrow() != AnimPhase::Collapsing {
+                    let from = self.anim_scale();
+                    *self.collapse_from.borrow_mut() = from;
+                    *self.anim_phase.borrow_mut() = AnimPhase::Collapsing;
+                    *self.anim_progress.borrow_mut() = 0.0;
+                    *self.last_frame_time.borrow_mut() = 0;
+                }
+            } else {
+                // First waveform: there is no old wave to collapse, so start
+                // as a straight line and expand straight out into it.
+                *self.peaks.borrow_mut() = Some(peaks);
+                *self.anim_phase.borrow_mut() = AnimPhase::Expanding;
+                *self.anim_progress.borrow_mut() = 0.0;
+                *self.last_frame_time.borrow_mut() = 0;
+            }
+
+            self.obj().queue_resize();
+        }
+
+        /// Advance the collapse/expand animation by one frame. `now_us` is the
+        /// frame clock's current time, in microseconds.
+        fn tick(&self, now_us: i64) {
+            let phase = *self.anim_phase.borrow();
+            if phase == AnimPhase::Idle {
+                return;
+            }
+
+            // Delta time since the previous frame, in milliseconds. The
+            // sentinel 0 means the animation was just (re)started, so the
+            // first tick contributes no elapsed time.
+            let mut last = self.last_frame_time.borrow_mut();
+            let dt_ms = if *last > 0 {
+                now_us.saturating_sub(*last) as f64 / 1000.0
+            } else {
+                0.0
+            };
+            *last = now_us;
+
+            let duration = match phase {
+                AnimPhase::Collapsing => COLLAPSE_DURATION_MS,
+                AnimPhase::Expanding => EXPAND_DURATION_MS,
+                AnimPhase::Idle => return,
+            };
+
+            let progress = (*self.anim_progress.borrow() + dt_ms / duration).clamp(0.0, 1.0);
+
+            if progress >= 1.0 {
+                match phase {
+                    AnimPhase::Collapsing => {
+                        // The wave has collapsed to a flat line: swap in the
+                        // incoming waveform and expand back out from it.
+                        if let Some(next) = self.next_peaks.borrow_mut().take() {
+                            *self.peaks.borrow_mut() = Some(next);
+                        }
+                        *self.anim_phase.borrow_mut() = AnimPhase::Expanding;
+                        self.obj().queue_resize();
+                    }
+                    AnimPhase::Expanding => {
+                        *self.anim_phase.borrow_mut() = AnimPhase::Idle;
+                    }
+                    AnimPhase::Idle => {}
+                }
+                *self.anim_progress.borrow_mut() = 0.0;
+                self.obj().queue_draw();
+                return;
+            }
+
+            *self.anim_progress.borrow_mut() = progress;
+            self.obj().queue_draw();
+        }
+
+        /// Current animation amplitude scale: `1.0` when idle, easing from
+        /// `collapse_from` down to `0` while collapsing, and from `0` up to
+        /// `1` while expanding.
+        fn anim_scale(&self) -> f32 {
+            let t = ease(self.anim_progress.borrow().clamp(0.0, 1.0));
+            match *self.anim_phase.borrow() {
+                AnimPhase::Idle => 1.0,
+                AnimPhase::Collapsing => (*self.collapse_from.borrow() as f64 * (1.0 - t)) as f32,
+                AnimPhase::Expanding => t as f32,
             }
         }
 
