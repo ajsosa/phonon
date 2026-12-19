@@ -27,6 +27,7 @@ pub enum MusicAction {
     Pause,
     Next,
     Previous,
+    Volume { val: f64 },
 }
 
 #[derive(Clone)]
@@ -44,8 +45,6 @@ pub struct MusicController {
     gst_player: gstreamer_play::Play,
     current_song: Option<SongObj>,
     volume: f64,
-    previous_volume: f64,
-    previous_volume_adjustment: f64,
     track_duration: f64,
     track_remaining: f64,
     track_total: f64,
@@ -82,8 +81,6 @@ impl MusicController {
             gst_player,
             current_song: None,
             volume: new_volume,
-            previous_volume: 0.0,
-            previous_volume_adjustment: 0.0,
             track_duration: 0.0,
             track_remaining: 0.0,
             track_total: 0.0,
@@ -294,6 +291,17 @@ impl MusicController {
                             song: Some(new_song.clone()),
                         });
                     }
+                }
+            }
+            MusicAction::Volume { val } => {
+                self.volume = val;
+                let engine = self.fade_engine.borrow();
+                if let MusicStatus::Playing { .. } = engine.playing_state
+                    && !engine.fading_in
+  
+                    && !engine.fading_out
+                {
+                    self.gst_player.set_volume(val);
                 }
             }
         }

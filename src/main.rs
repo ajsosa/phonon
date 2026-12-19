@@ -12,6 +12,8 @@ mod smooth_scrolled_window;
 mod song;
 mod utils;
 mod window;
+mod wave_generator;
+mod waveform;
 
 use gtk::{
     gio::prelude::{ApplicationExt, ApplicationExtManual},

@@ -1,5 +1,7 @@
 use crate::artist::ArtistObj;
 use crate::utils::animate_opacity;
+use crate::waveform::Peak;
+use crate::wave_generator;
 use adw::subclass::prelude::*;
 use glib::ParamSpecBuilderExt;
 use glib::prelude::ObjectExt;
@@ -70,7 +72,7 @@ mod imp {
         pub artist_name: RefCell<String>,
         pub album_artist: RefCell<String>,
         pub cover_hash: RefCell<String>,
-        // pub peaks: RefCell<Option<Vec<Peak>>>,
+        pub peaks: RefCell<Option<Vec<Peak>>>,
         pub track_number: Cell<u32>,
         pub album_song_index: Cell<u32>,
         pub duration: Cell<u64>,
@@ -93,7 +95,7 @@ mod imp {
                 artist_name: RefCell::new(String::new()),
                 album_artist: RefCell::new(String::new()),
                 cover_hash: RefCell::new(String::new()),
-                // peaks: RefCell::new(None),
+                peaks: RefCell::new(None),
                 track_number: Cell::new(0),
                 album_song_index: Cell::new(0),
                 duration: Cell::new(0),
@@ -306,13 +308,13 @@ impl SongObj {
         //self.notify("opacity");
     }
 
-    // pub fn peaks(&self) -> Option<Vec<Peak>> {
-    //     self.imp().peaks.borrow().clone()
-    // }
-    //
-    // pub fn set_peaks(&self, peaks: Vec<Peak>) {
-    //     *self.imp().peaks.borrow_mut() = Some(peaks);
-    // }
+    pub fn peaks(&self) -> Option<Vec<Peak>> {
+        self.imp().peaks.borrow().clone()
+    }
+
+    pub fn set_peaks(&self, peaks: Vec<Peak>) {
+        *self.imp().peaks.borrow_mut() = Some(peaks);
+    }
 
     pub fn set_artist_obj(&self, artist_obj: ArtistObj) {
         *self.imp().artist_obj.borrow_mut() = Some(artist_obj);
@@ -326,24 +328,24 @@ impl SongObj {
         *self.imp().playing_image.borrow_mut() = Some(image);
     }
 
-    // pub fn load_peaks(&self) -> Option<async_channel::Receiver<Vec<Peak>>> {
-    //     if self.peaks().is_some() {
-    //         return None;
-    //     }
-    //
-    //     let file_uri = self.file_uri().to_str().map(|s| s.to_owned());
-    //     let (tx, rx) = async_channel::unbounded();
-    //
-    //     let tx_clone = tx.clone();
-    //     std::thread::spawn(move || {
-    //         if let Some(uri) = file_uri {
-    //             let path = PathBuf::from(&uri);
-    //             if let Some(peaks) = crate::waveform_generator::generate_waveform_blocking(&path) {
-    //                 let _ = tx_clone.send_blocking(peaks);
-    //             }
-    //         }
-    //     });
-    //
-    //     Some(rx)
-    // }
+    pub fn load_peaks(&self) -> Option<async_channel::Receiver<Vec<Peak>>> {
+        if self.peaks().is_some() {
+            return None;
+        }
+
+        let file_uri = self.file_uri().to_str().map(|s| s.to_owned());
+        let (tx, rx) = async_channel::unbounded();
+
+        let tx_clone = tx.clone();
+        std::thread::spawn(move || {
+            if let Some(uri) = file_uri {
+                let path = PathBuf::from(&uri);
+                if let Some(peaks) = wave_generator::generate_waveform_blocking(&path) {
+                    let _ = tx_clone.send_blocking(peaks);
+                }
+            }
+        });
+
+        Some(rx)
+    }
 }

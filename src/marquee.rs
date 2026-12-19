@@ -1,15 +1,18 @@
 use gtk::{
     glib::{self, clone, object::ObjectExt, subclass::types::ObjectSubclassIsExt},
-    prelude::{ButtonExt, ToggleButtonExt},
+    prelude::{AdjustmentExt, BoxExt, ButtonExt, PopoverExt, ToggleButtonExt, WidgetExt},
 };
 
 use crate::{
     music_controller::{MusicAction, MusicStatus},
     utils::set_cover_art_on_stack,
+    waveform::WaveForm,
     window::Window,
 };
 
 mod imp {
+    use std::cell::RefCell;
+
     use gtk::TemplateChild;
     use gtk::subclass::prelude::WidgetClassExt;
     use gtk::{
@@ -25,6 +28,8 @@ mod imp {
             widget::{CompositeTemplateClass, CompositeTemplateInitializingExt as _, WidgetImpl},
         },
     };
+
+    use crate::waveform::WaveForm;
 
     #[derive(gtk::CompositeTemplate, Default)]
     #[template(file = "resources/marquee.blp")]
@@ -43,6 +48,15 @@ mod imp {
         pub next_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub prev_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub volume_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub volume_popover: TemplateChild<gtk::Popover>,
+        #[template_child]
+        pub volume_adj: TemplateChild<gtk::Adjustment>,
+        #[template_child]
+        pub waveform_box: TemplateChild<gtk::Box>,
+        pub waveform: RefCell<Option<WaveForm>>,
     }
 
     #[glib::object_subclass]
@@ -102,6 +116,23 @@ impl Marquee {
             let _ = tx3.try_send(MusicAction::Previous);
         });
 
+        marquee.imp().volume_button.connect_clicked(clone!(
+            #[weak]
+            marquee,
+            move |_| {
+                if !marquee.imp().volume_popover.is_visible() {
+                    marquee.imp().volume_popover.popup();
+                }
+            }
+        ));
+
+        let tx4 = sender.clone();
+        marquee.imp().volume_adj.connect_value_changed(move |adj| {
+            let mut new_volume = adj.value() * 0.01;
+            new_volume *= new_volume;
+            let _ = tx4.try_send(MusicAction::Volume { val: new_volume });
+        });
+
         glib::spawn_future_local(clone!(
             #[weak]
             marquee,
@@ -132,6 +163,26 @@ impl Marquee {
                                     .imp()
                                     .artist_label
                                     .set_label(song.artist_name().as_str());
+
+                                if let Some(peaks) = song.peaks() {
+                                    if let Some(waveform) = marquee.imp().waveform.borrow().as_ref()
+                                    {
+                                        waveform.set_peaks(Some(peaks));
+                                    }
+                                } else {
+                                    if let Some(receiver) = song.load_peaks() {
+                                        let waveform = marquee.imp().waveform.borrow().clone();
+                                        let song_ref = song.clone();
+                                        glib::spawn_future_local(clone!(async move {
+                                            if let Ok(peaks) = receiver.recv().await {
+                                                song_ref.set_peaks(peaks.clone());
+                                                if let Some(wf) = waveform {
+                                                    wf.set_peaks(Some(peaks));
+                                                }
+                                            }
+                                        }));
+                                    }
+                                }
                             }
                             marquee.imp().play_button.unblock_signal(&handler);
                         }
@@ -148,6 +199,16 @@ impl Marquee {
                 }
             }
         ));
+
+        let wave = WaveForm::new();
+        wave.set_halign(gtk::Align::Fill);
+        wave.set_valign(gtk::Align::Fill);
+        // wave.set_hexpand(true);
+        // wave.set_vexpand(true);
+        wave.set_size_request(300, 64);
+        wave.set_height_request(50);
+        marquee.imp().waveform_box.append(&wave);
+        marquee.imp().waveform.replace(Some(wave));
 
         marquee
     }

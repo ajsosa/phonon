@@ -1,4 +1,5 @@
 using Gtk 4.0;
+using Adw 1;
 
 template $Marquee: Box {
   orientation: horizontal;
@@ -33,6 +34,10 @@ template $Marquee: Box {
             icon-name: "audio-x-generic-symbolic";
             overflow: hidden;
             pixel-size: 32;
+            valign: center;
+            halign: center;
+            width-request: 60;
+            height-request: 60;
             margin-start: 10;
 
             styles [
@@ -55,7 +60,7 @@ template $Marquee: Box {
             name: "cover-img";
             margin-start: 10;
             overflow: hidden;
-            pixel-size: 50;
+            pixel-size: 60;
             halign: center;
             valign: center;
 
@@ -79,6 +84,7 @@ template $Marquee: Box {
         Label song_label {
           halign: start;
           label: _("");
+          ellipsize: end;
 
           styles [
             "heading",
@@ -88,6 +94,7 @@ template $Marquee: Box {
         Label artist_label {
           halign: start;
           label: _("");
+          ellipsize: end;
 
           styles [
             "dim-label",
@@ -100,6 +107,15 @@ template $Marquee: Box {
       hexpand: true;
       orientation: vertical;
       valign: center;
+
+      Adw.Clamp {
+        maximum-size: 400;
+
+        Box waveform_box {
+          halign: fill;
+          orientation: vertical;
+        }
+      }
 
       Box {
         halign: center;
@@ -148,6 +164,48 @@ template $Marquee: Box {
           Image {
             icon-name: "media-skip-forward-symbolic";
             pixel-size: 13;
+          }
+        }
+      }
+    };
+
+    end-widget: Box {
+      orientation: horizontal;
+      halign: end;
+      valign: center;
+      spacing: 10;
+      margin-end: 10;
+
+      Button volume_button {
+        icon-name: "audio-volume-medium-symbolic";
+
+        styles [
+          "circular",
+        ]
+      }
+
+      Popover volume_popover {
+        position: top;
+
+        [content]
+        Adw.Bin {
+          hexpand: true;
+          vexpand: true;
+
+          Scale {
+            orientation: horizontal;
+            hexpand: true;
+            vexpand: true;
+            width-request: 200;
+
+            adjustment: Adjustment volume_adj {
+              lower: 0.0;
+              upper: 100.0;
+              value: 100.0;
+              step-increment: 0.05;
+              page-increment: 0.0;
+              page-size: 1.0;
+            };
           }
         }
       }
