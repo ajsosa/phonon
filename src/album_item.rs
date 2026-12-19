@@ -137,7 +137,9 @@ fn create_song_item(song: SongObj) -> gtk::Box {
     playing_image.set_pixel_size(16);
     playing_image.set_valign(gtk::Align::Center);
     playing_image.set_halign(gtk::Align::Center);
-    playing_image.set_opacity(0.0);
+    if !song.active() {
+        playing_image.set_opacity(0.0);
+    }
     playing_image.set_margin_end(10);
     song.set_playing_image(playing_image.clone());
     entry_box.append(&playing_image);
