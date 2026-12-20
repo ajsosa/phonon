@@ -18,6 +18,7 @@ use crate::{
     marquee::Marquee,
     marquee_dock::MarqueeDock,
     models::{MusicLibrary, MusicLoadError},
+    mpris::Mpris,
     music_controller::{MusicAction, MusicController, MusicStatus},
     music_loading::collect_songs,
     song::SongObj,
@@ -139,6 +140,12 @@ impl Window {
         }
 
         let (action_sender, mut state_receiever) = MusicController::init_controller(&win, 100.0);
+
+        let tx = action_sender.clone();
+        let rx = state_receiever.clone();
+        glib::spawn_future_local(async {
+            Mpris::init_mpris(tx, rx).await;
+        });
 
         win.imp().action_sender.replace(Some(action_sender.clone()));
 

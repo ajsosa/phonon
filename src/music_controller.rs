@@ -57,6 +57,7 @@ pub struct MusicController {
     fade_engine: Rc<RefCell<FadeEngine>>,
     first_play: Cell<bool>,
     shuffle: Cell<bool>,
+    is_playing: Cell<bool>,
 }
 
 impl MusicController {
@@ -94,6 +95,7 @@ impl MusicController {
             fade_engine: Rc::new(RefCell::new(FadeEngine::new())),
             first_play: Cell::new(true),
             shuffle: Cell::new(false),
+            is_playing: Cell::new(false),
         };
 
         controller.init(win);
@@ -214,6 +216,7 @@ impl MusicController {
             engine.playing_state = MusicStatus::Playing { song: None };
         }
 
+        self.is_playing.replace(true);
         self.gst_player.play();
 
         glib::timeout_add_local(Duration::from_millis(VOLUME_FADE_INTERVAL_MS), move || {
@@ -238,6 +241,8 @@ impl MusicController {
             engine.stop = stop;
             engine.start_volume = self.gst_player.volume();
         }
+
+        self.is_playing.replace(false);
 
         glib::timeout_add_local(Duration::from_millis(VOLUME_FADE_INTERVAL_MS), move || {
             let mut engine = engine.borrow_mut();
@@ -264,7 +269,13 @@ impl MusicController {
                 let _ = sender.try_broadcast(MusicStatus::SongSet { song });
             }
             MusicAction::TogglePlay => {
-                println!("toggle");
+                if self.is_playing.get() {
+                    self.pause(false);
+                    let _ = sender.try_broadcast(MusicStatus::Stopped);
+                } else {
+                    self.play();
+                    let _ = sender.try_broadcast(MusicStatus::Playing { song: None });
+                }
             }
             MusicAction::Play { song } => {
                 let mut song_clone = None;

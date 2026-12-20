@@ -14,6 +14,7 @@ mod utils;
 mod window;
 mod wave_generator;
 mod waveform;
+mod mpris;
 
 use gtk::{
     gio::prelude::{ApplicationExt, ApplicationExtManual},
