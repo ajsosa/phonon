@@ -1,12 +1,17 @@
 use adw::subclass::prelude::*;
+use async_channel::Sender;
 use glib::ParamSpecBuilderExt;
-use gtk::glib;
+use gtk::glib::{self, clone};
+use gtk::prelude::{EventControllerExt, GestureSingleExt, SnapshotExt, WidgetExt};
 use std::cell::RefCell;
 use std::sync::OnceLock;
+
+use crate::music_controller::MusicAction;
 
 type SeekCallback = RefCell<Option<Box<dyn FnMut(f64)>>>;
 
 const Y_SCALE: f32 = 1.0;
+const PAD: f32 = 8.0;
 
 // Collapse/expand animation timings, in milliseconds.
 const COLLAPSE_DURATION_MS: f64 = 180.0;
@@ -71,7 +76,7 @@ fn smooth_peaks(peaks: &[Peak]) -> Vec<Peak> {
     result
 }
 
-/// Append a Catmull-Rom smoothed cubic chain through `pts`. The first point
+/// Append a Catmullic chain through `pts`. The first point
 /// must already be the path's current position; every subsequent point is
 /// reached with a cubic Bézier segment derived from its neighbours.
 fn curve_chain(path: &gtk::gsk::PathBuilder, pts: &[(f32, f32)]) {
@@ -90,6 +95,29 @@ fn curve_chain(path: &gtk::gsk::PathBuilder, pts: &[(f32, f32)]) {
 
         path.cubic_to(cp1x, cp1y, cp2x, cp2y, next.0, next.1);
     }
+}
+
+/// Build a closed, mirrored path from a top envelope (left-to-right) and the
+/// matching bottom envelope, then fill it with `color`.
+fn fill_segment(
+    snapshot: &gtk::Snapshot,
+    top: &[(f32, f32)],
+    bottom: &[(f32, f32)],
+    color: &gtk::gdk::RGBA,
+) {
+    if top.len() < 2 {
+        return;
+    }
+    let path = gtk::gsk::PathBuilder::new();
+    path.move_to(top[0].0, top[0].1);
+    curve_chain(&path, top);
+    // Straight cap at the right edge, then the bottom envelope runs
+    // right-to-left as another smooth chain.
+    path.line_to(bottom[bottom.len() - 1].0, bottom[bottom.len() - 1].1);
+    let rev_bottom: Vec<(f32, f32)> = bottom.iter().rev().copied().collect();
+    curve_chain(&path, &rev_bottom);
+    path.close();
+    snapshot.append_fill(&path.to_path(), gtk::gsk::FillRule::EvenOdd, color);
 }
 
 mod imp {
@@ -169,7 +197,6 @@ mod imp {
                 widget.imp().tick(frame_clock.frame_time());
                 glib::ControlFlow::Continue
             });
-            // setup_gestures(&self.obj());
         }
     }
 
@@ -197,6 +224,10 @@ mod imp {
             let w = obj.width() as f32;
             let h = obj.height() as f32;
 
+            let fg_color = obj.color();
+            let empty_color =
+                &gdk::RGBA::new(fg_color.red(), fg_color.green(), fg_color.blue(), 0.3);
+
             let peaks = self.peaks.borrow();
             if let Some(ref sample_peaks) = *peaks {
                 let n_peaks = sample_peaks.len();
@@ -206,7 +237,7 @@ mod imp {
 
                 let scale = self.anim_scale();
 
-                let pad = 8.0;
+                let pad = PAD;
                 let usable_w = w - 2.0 * pad;
                 let x_scale = usable_w / n_peaks as f32;
                 let mid = h / 2.0;
@@ -216,7 +247,7 @@ mod imp {
                 // helper derives its control points from neighbours.
                 let mut top_pts: Vec<(f32, f32)> = Vec::with_capacity(n_peaks);
                 let mut bottom_pts: Vec<(f32, f32)> = Vec::with_capacity(n_peaks);
-                for i in 0..n_peaks {
+                (0..n_peaks).for_each(|i| {
                     let x = pad + i as f32 * x_scale;
                     let amp = sample_peaks[i]
                         .left
@@ -225,27 +256,77 @@ mod imp {
                         * scale;
                     top_pts.push((x, mid - amp * usable_h));
                     bottom_pts.push((x, mid + amp * usable_h));
+                });
+
+                // Split the waveform at the playhead: peaks left of it are
+                // "played" (accent color), peaks right of it are unplayed.
+                // The split point is interpolated between the two straddling
+                // peaks so the boundary lands exactly on the playhead.
+                let pos = (*self.position.borrow()).clamp(0.0, 1.0) as f32;
+
+                // Peaks span [pad, pad + (n-1) * x_scale]; map position onto
+                // that span so 0.0 is the first peak and 1.0 the last.
+                let span = (n_peaks - 1) as f32 * x_scale;
+                let playhead_x = pad + pos * span;
+
+                if pos <= 0.0 || n_peaks < 2 {
+                    fill_segment(snapshot, &top_pts, &bottom_pts, empty_color);
+                } else if pos >= 1.0 {
+                    fill_segment(snapshot, &top_pts, &bottom_pts, &fg_color);
+                } else {
+                    let split = pos * (n_peaks - 1) as f32;
+                    let i = (split.floor() as usize).min(n_peaks - 2);
+                    let t = split - i as f32;
+
+                    let split_top = (
+                        playhead_x,
+                        top_pts[i].1 + (top_pts[i + 1].1 - top_pts[i].1) * t,
+                    );
+                    let split_bottom = (
+                        playhead_x,
+                        bottom_pts[i].1 + (bottom_pts[i + 1].1 - bottom_pts[i].1) * t,
+                    );
+
+                    let mut played_top: Vec<(f32, f32)> = top_pts[..=i].to_vec();
+                    played_top.push(split_top);
+                    let mut played_bottom: Vec<(f32, f32)> = bottom_pts[..=i].to_vec();
+                    played_bottom.push(split_bottom);
+
+                    let mut unplayed_top: Vec<(f32, f32)> = vec![split_top];
+                    unplayed_top.extend_from_slice(&top_pts[i + 1..]);
+                    let mut unplayed_bottom: Vec<(f32, f32)> = vec![split_bottom];
+                    unplayed_bottom.extend_from_slice(&bottom_pts[i + 1..]);
+
+                    fill_segment(snapshot, &unplayed_top, &unplayed_bottom, empty_color);
+                    fill_segment(snapshot, &played_top, &played_bottom, &fg_color);
                 }
 
-                // Build a closed, mirrored path: smooth top envelope
-                // left-to-right, bottom envelope right-to-left, then filled.
-                let path = gsk::PathBuilder::new();
+                // Thin accent playhead line at the current position.
+                if pos > 0.0 {
+                    let line_w = 1.5;
+                    let line = gsk::PathBuilder::new();
+                    line.move_to(playhead_x - line_w / 2.0, pad);
+                    line.line_to(playhead_x + line_w / 2.0, pad);
+                    line.line_to(playhead_x + line_w / 2.0, h - pad);
+                    line.line_to(playhead_x - line_w / 2.0, h - pad);
+                    line.close();
+                    snapshot.append_fill(&line.to_path(), gsk::FillRule::EvenOdd, &fg_color);
+                }
 
-                path.move_to(top_pts[0].0, top_pts[0].1);
-                curve_chain(&path, &top_pts);
-                // Straight cap at the right edge, then the bottom envelope
-                // runs right-to-left as another smooth chain.
-                path.line_to(bottom_pts[n_peaks - 1].0, bottom_pts[n_peaks - 1].1);
-                bottom_pts.reverse();
-                curve_chain(&path, &bottom_pts);
-
-                path.close();
-
-                snapshot.append_fill(
-                    &path.to_path(),
-                    gsk::FillRule::EvenOdd,
-                    &gdk::RGBA::new(1.0, 1.0, 1.0, 0.3),
-                );
+                let hover = (*self.hover_position.borrow()).clamp(0.0, 1.0) as f32;
+                if hover > 0.0 && hover != pos {
+                    let hover_x = pad + hover * span;
+                    let hover_color =
+                        gdk::RGBA::new(fg_color.red(), fg_color.green(), fg_color.blue(), 0.6);
+                    let line_w = 1.0;
+                    let line = gsk::PathBuilder::new();
+                    line.move_to(hover_x - line_w / 2.0, pad);
+                    line.line_to(hover_x + line_w / 2.0, pad);
+                    line.line_to(hover_x + line_w / 2.0, h - pad);
+                    line.line_to(hover_x - line_w / 2.0, h - pad);
+                    line.close();
+                    snapshot.append_fill(&line.to_path(), gsk::FillRule::EvenOdd, &hover_color);
+                }
             }
         }
     }
@@ -368,6 +449,25 @@ mod imp {
             *self.hover_position.borrow_mut() = position;
             self.obj().queue_draw();
         }
+
+        pub fn position_for_x(&self, x: f64) -> f64 {
+            let peaks = self.peaks.borrow();
+            let Some(peaks) = peaks.as_ref() else {
+                return 0.0;
+            };
+            let n = peaks.len();
+            if n < 2 {
+                return 0.0;
+            }
+            let width = self.obj().width() as f64;
+            let usable_w = width - 2.0 * PAD as f64;
+            if usable_w <= 0.0 {
+                return 0.0;
+            }
+            let x_scale = usable_w / n as f64;
+            let span = (n - 1) as f64 * x_scale;
+            ((x - PAD as f64) / span).clamp(0.0, 1.0)
+        }
     }
 }
 
@@ -378,8 +478,12 @@ glib::wrapper!(
 );
 
 impl WaveForm {
-    pub fn new() -> Self {
-        glib::Object::builder().build()
+    pub fn new(sender: Sender<MusicAction>) -> Self {
+        let wave = glib::Object::builder().build();
+
+        setup_gestures(&wave, sender);
+
+        wave
     }
     pub fn set_peaks(&self, peaks: Option<Vec<Peak>>) {
         self.imp().set_peaks(peaks);
@@ -400,4 +504,51 @@ impl WaveForm {
     pub fn set_seek_callback<F: FnMut(f64) + 'static>(&self, callback: F) {
         self.imp().seek_callback.replace(Some(Box::new(callback)));
     }
+
+    pub fn position_for_x(&self, x: f64) -> f64 {
+        self.imp().position_for_x(x)
+    }
+}
+
+fn setup_gestures(widget: &WaveForm, sender: Sender<MusicAction>) {
+    let click_gesture = gtk::GestureClick::new();
+    click_gesture.set_name(Some("waveform-click"));
+    click_gesture.set_button(1);
+
+    let obj = widget.clone();
+    click_gesture.connect_pressed(clone!(
+        #[weak]
+        obj,
+        move |_, _n_press, x, _y| {
+            obj.grab_focus();
+            let clamped = obj.position_for_x(x);
+            obj.set_position(clamped);
+            let _ = sender.try_send(MusicAction::Seek { position: clamped });
+        }
+    ));
+
+    widget.add_controller(click_gesture);
+    let motion_gesture = gtk::EventControllerMotion::new();
+    motion_gesture.set_name(Some("waveform-motion"));
+
+    let obj = widget.clone();
+    motion_gesture.connect_motion(clone!(
+        #[weak]
+        obj,
+        move |_, x, _| {
+            let position = obj.position_for_x(x as f64);
+            obj.set_hover_position(position);
+        }
+    ));
+
+    let obj = widget.clone();
+    motion_gesture.connect_leave(clone!(
+        #[weak]
+        obj,
+        move |_| {
+            obj.set_hover_position(0.0);
+        }
+    ));
+
+    widget.add_controller(motion_gesture);
 }

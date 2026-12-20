@@ -1,4 +1,5 @@
 use futures::{StreamExt, stream};
+use gstreamer::ClockTime;
 use gtk::glib::{self, ControlFlow, clone, subclass::types::ObjectSubclassIsExt};
 use std::{
     cell::{Cell, RefCell},
@@ -30,6 +31,7 @@ pub enum MusicAction {
     Previous,
     Volume { val: f64 },
     Shuffle { val: bool },
+    Seek { position: f64 },
 }
 
 #[derive(Clone)]
@@ -243,6 +245,11 @@ impl MusicController {
         });
     }
 
+    pub fn seek_to(&mut self, seconds: f64) {
+        let position = ClockTime::from_seconds(seconds as u64);
+        self.gst_player.seek(position);
+    }
+
     // TODO: Is there a better way than to pass the whole damn window?
     // Maybe music controller should own the song list?
     fn handle_action(
@@ -271,6 +278,12 @@ impl MusicController {
             MusicAction::Stop | MusicAction::Pause => {
                 let _ = sender.try_broadcast(MusicStatus::Stopped);
                 self.pause(false)
+            }
+            MusicAction::Seek { position } => {
+                if let Some(song) = self.current_song.as_ref() {
+                    let pos = position * song.duration() as f64;
+                    self.seek_to(pos);
+                }
             }
             MusicAction::Next => {
                 if let Some(song) = self.current_song.as_ref() {

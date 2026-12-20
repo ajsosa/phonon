@@ -168,8 +168,8 @@ template $Marquee: Box {
       orientation: horizontal;
       halign: fill;
       hexpand: true;
-      margin-start: 10;
-      margin-end: 10;
+      margin-start: 15;
+      margin-end: 15;
 
       Label elapsed_label {
         label: _("");
@@ -207,11 +207,15 @@ template $Marquee: Box {
 
       Box {
         Button volume_button {
-          icon-name: "audio-volume-medium-symbolic";
-
           styles [
             "circular",
+            "small",
           ]
+
+          Image {
+            icon-name: "audio-volume-medium-symbolic";
+            pixel-size: 13;
+          }
         }
 
         Popover volume_popover {
@@ -242,11 +246,24 @@ template $Marquee: Box {
       }
 
       ToggleButton shuffle_button {
-        icon-name: "media-playlist-shuffle-symbolic";
-
         styles [
           "circular",
+          "small",
         ]
+
+        Image {
+          icon-name: "media-playlist-shuffle-symbolic";
+          pixel-size: 13;
+        }
+      }
+
+      Button menu_button {
+        styles ["circular", "small"]
+
+        Image {
+          icon-name: "open-menu-symbolic";
+          pixel-size: 13;
+        }
       }
     }
   }

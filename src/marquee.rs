@@ -147,6 +147,15 @@ impl Marquee {
             });
         });
 
+        let tx6 = sender.clone();
+        let wave = WaveForm::new(tx6);
+        wave.set_hexpand(true);
+        wave.set_vexpand(true);
+        wave.set_size_request(300, 64);
+        wave.set_height_request(50);
+        marquee.imp().waveform_box.append(&wave);
+        marquee.imp().waveform.replace(Some(wave));
+
         glib::spawn_future_local(clone!(
             #[weak]
             marquee,
@@ -181,7 +190,10 @@ impl Marquee {
                             marquee.imp().play_button.unblock_signal(&handler);
                         }
                         MusicStatus::UpdatePosition { position, duration } => {
-                            // let normalized = position / duration;
+                            let normalized = position / duration;
+                            if let Some(wave) = marquee.imp().waveform.borrow().as_ref() {
+                                wave.set_position(normalized.clamp(0.0, 1.0));
+                            }
                             marquee
                                 .imp()
                                 .elapsed_label
@@ -194,16 +206,6 @@ impl Marquee {
                 }
             }
         ));
-
-        let wave = WaveForm::new();
-        // wave.set_halign(gtk::Align::Fill);
-        // wave.set_valign(gtk::Align::Fill);
-        wave.set_hexpand(true);
-        wave.set_vexpand(true);
-        wave.set_size_request(300, 64);
-        wave.set_height_request(50);
-        marquee.imp().waveform_box.append(&wave);
-        marquee.imp().waveform.replace(Some(wave));
 
         marquee
     }
