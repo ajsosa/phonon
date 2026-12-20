@@ -1,21 +1,21 @@
-use crate::artist::ArtistObj;
-use crate::models::Album;
+use crate::models::{Album, Cover};
 use crate::song::SongObj;
 use crate::utils::animate_opacity;
 use adw::subclass::prelude::*;
 use glib::ParamSpecBuilderExt;
 use glib::prelude::ObjectExt;
-use gtk::glib;
 use gtk::prelude::WidgetExt;
+use gtk::{gdk, glib};
 
 use std::cell::{Cell, RefCell};
+use std::path::PathBuf;
 use std::sync::LazyLock;
 
 const ALBUM_OBJ: &str = "AlbumObj";
 
 mod imp {
     use super::*;
-    use crate::artist::ArtistObj;
+    use crate::models::Cover;
     use crate::song::SongObj;
     use crate::utils::{print_gobject_prop_set_err, print_gobject_prop_set_err_or_none};
     use gtk::prelude::ToValue;
@@ -25,9 +25,6 @@ mod imp {
         vec![
             glib::ParamSpecUInt::builder("index").construct().build(),
             glib::ParamSpecString::builder("artist-name")
-                .construct()
-                .build(),
-            glib::ParamSpecString::builder("cover-hash")
                 .construct()
                 .build(),
             glib::ParamSpecBoolean::builder("active")
@@ -53,7 +50,7 @@ mod imp {
         pub index: Cell<u32>,
         pub artist_name: RefCell<String>,
         pub album_name: RefCell<String>,
-        pub cover_hash: RefCell<String>,
+        pub cover: RefCell<Option<Cover>>,
         pub release_date: Cell<u32>,
         pub song_count: Cell<u32>,
         pub songs: RefCell<Vec<SongObj>>,
@@ -61,7 +58,6 @@ mod imp {
         pub active: Cell<bool>,
         pub opacity: Cell<f32>,
         pub opacity_binding: RefCell<Option<glib::Binding>>,
-        pub artist_obj: RefCell<Option<ArtistObj>>,
         pub playing_image: RefCell<Option<gtk::Image>>,
         pub fade_timeout: Rc<RefCell<Option<glib::SourceId>>>,
     }
@@ -72,7 +68,7 @@ mod imp {
                 index: Cell::new(0),
                 artist_name: RefCell::new(String::new()),
                 album_name: RefCell::new(String::new()),
-                cover_hash: RefCell::new(String::new()),
+                cover: RefCell::new(None),
                 release_date: Cell::new(0),
                 song_count: Cell::new(0),
                 songs: RefCell::new(vec![]),
@@ -80,7 +76,6 @@ mod imp {
                 active: Cell::new(false),
                 opacity: Cell::new(0.0),
                 opacity_binding: RefCell::new(None),
-                artist_obj: RefCell::new(None),
                 playing_image: RefCell::new(None),
                 fade_timeout: Rc::new(RefCell::new(None)),
             }
@@ -111,10 +106,6 @@ mod imp {
                 },
                 "artist-name" => match value.get() {
                     Ok(val) => *self.artist_name.borrow_mut() = val,
-                    Err(e) => print_gobject_prop_set_err_or_none(prop.name(), ALBUM_OBJ, e),
-                },
-                "cover-hash" => match value.get() {
-                    Ok(val) => *self.cover_hash.borrow_mut() = val,
                     Err(e) => print_gobject_prop_set_err_or_none(prop.name(), ALBUM_OBJ, e),
                 },
                 "album-name" => match value.get() {
@@ -155,7 +146,6 @@ mod imp {
                 "index" => self.index.get().to_value(),
                 "artist-name" => self.artist_name.borrow().to_value(),
                 "album-name" => self.album_name.borrow().to_value(),
-                "cover-hash" => self.cover_hash.borrow().to_value(),
                 "release-date" => self.release_date.get().to_value(),
                 "song-count" => self.song_count.get().to_value(),
                 "runtime" => self.runtime.get().to_value(),
@@ -179,7 +169,6 @@ impl AlbumObj {
     pub fn from_model(album: &Album) -> Self {
         glib::Object::builder()
             .property("artist-name", &album.artist_name)
-            .property("cover-hash", &album.cover_hash)
             .property("album-name", &album.album_name)
             .property("active", album.active)
             .property("release-date", album.release_date)
@@ -245,13 +234,6 @@ impl AlbumObj {
         self.property("release-date")
     }
 
-    pub fn set_artist_obj(&self, artist_obj: ArtistObj) {
-        *self.imp().artist_obj.borrow_mut() = Some(artist_obj);
-    }
-    pub fn get_artist_obj(&self) -> Option<ArtistObj> {
-        self.imp().artist_obj.borrow().clone()
-    }
-
     pub fn set_playing_image(&self, image: gtk::Image) {
         *self.imp().playing_image.borrow_mut() = Some(image);
     }
@@ -270,5 +252,25 @@ impl AlbumObj {
 
     pub fn get_songs(&self) -> Vec<SongObj> {
         self.imp().songs.borrow().to_vec()
+    }
+
+    pub fn set_cover(&self, cover: Cover) {
+        *self.imp().cover.borrow_mut() = Some(cover);
+    }
+
+    pub fn get_cover_path(&self) -> Option<PathBuf> {
+        if let Some(cover) = self.imp().cover.borrow().as_ref() {
+            return Some(cover.file_path.clone());
+        }
+
+        None
+    }
+
+    pub fn get_cover_texture(&self) -> Option<gdk::Texture> {
+        if let Some(cover) = self.imp().cover.borrow().as_ref() {
+            return Some(cover.texture.clone());
+        }
+
+        None
     }
 }

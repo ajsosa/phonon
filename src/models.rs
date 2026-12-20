@@ -10,6 +10,7 @@ pub struct MusicLibrary {
     pub artists: Option<Vec<Artist>>,
 }
 
+#[derive(Clone)]
 pub struct Cover {
     pub file_path: PathBuf,
     pub texture: gdk::Texture,

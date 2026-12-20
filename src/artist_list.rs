@@ -7,6 +7,7 @@ use gtk::{
     glib::{self, clone, object::Cast},
 };
 
+use crate::album::AlbumObj;
 use crate::models::MusicLoadError;
 use crate::utils::set_cover_art_on_stack;
 use crate::{artist::ArtistObj, smooth_scrolled_window::SmoothScrolledWindow, window::Window};
@@ -168,10 +169,6 @@ fn setup_artist_list(win: &Window, artist_list: &ArtistList) -> SmoothScrolledWi
     let list_box = gtk::ListBox::new();
 
     let factory = clone!(
-        #[weak]
-        win,
-        #[upgrade_or_else]
-        || gtk::Box::new(gtk::Orientation::Horizontal, 0).upcast::<gtk::Widget>(),
         move |item: &glib::Object| -> gtk::Widget {
             let artist = item
                 .downcast_ref::<ArtistObj>()
@@ -183,7 +180,8 @@ fn setup_artist_list(win: &Window, artist_list: &ArtistList) -> SmoothScrolledWi
             let artist_name_label = imp.artist_name_label.get();
 
             artist_name_label.set_label(artist.artist_name().as_str());
-            set_cover_art_on_stack(&win, &cover_stack, artist.cover_hash().as_str());
+            let album: Option<AlbumObj> = artist.imp().albums.borrow().last().cloned();
+            set_cover_art_on_stack(&cover_stack, album);
 
             let playing_image = imp.playing_image.get();
             playing_image.set_opacity(if artist.is_active() { 1.0 } else { 0.0 });

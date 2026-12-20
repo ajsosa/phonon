@@ -8,7 +8,6 @@ use crate::{
     song::SongObj,
     utils::{format_time, set_cover_art_on_stack},
     waveform::WaveForm,
-    window::Window,
 };
 
 mod imp {
@@ -98,7 +97,6 @@ glib::wrapper! {
 
 impl Marquee {
     pub fn new(
-        win: &Window,
         sender: async_channel::Sender<MusicAction>,
         mut receiver: async_broadcast::Receiver<MusicStatus>,
     ) -> Self {
@@ -159,13 +157,11 @@ impl Marquee {
         glib::spawn_future_local(clone!(
             #[weak]
             marquee,
-            #[weak]
-            win,
             async move {
                 while let Ok(msg) = receiver.recv().await {
                     match msg {
                         MusicStatus::SongSet { song } => {
-                            marquee.update_marquee(&win, song);
+                            marquee.update_marquee(song);
                         }
                         MusicStatus::Playing { song } => {
                             marquee.imp().play_button.block_signal(&handler);
@@ -176,7 +172,7 @@ impl Marquee {
                                 .set_icon_name(Some("media-playback-pause-symbolic"));
 
                             if let Some(song) = song {
-                                marquee.update_marquee(&win, song);
+                                marquee.update_marquee(song);
                             }
                             marquee.imp().play_button.unblock_signal(&handler);
                         }
@@ -210,11 +206,15 @@ impl Marquee {
         marquee
     }
 
-    fn update_marquee(&self, win: &Window, song: SongObj) {
+    fn update_marquee(&self, song: SongObj) {
+        let album = match song.imp().album_obj.borrow().as_ref() {
+            Some(a) => Some(a.clone()),
+            None => None,
+        };
+
         set_cover_art_on_stack(
-            win,
             &self.imp().album_cover_stack,
-            song.clone().cover_hash().as_str(),
+            album,
         );
         self.imp().song_label.set_text(Some(song.song_name().as_str()));
         self.imp()

@@ -2,7 +2,10 @@ use std::rc::Rc;
 
 use async_broadcast::Receiver;
 use async_channel::Sender;
-use gtk::glib::{self, clone};
+use gtk::{
+    gio::{self, prelude::FileExt},
+    glib::{self, clone, subclass::types::ObjectSubclassIsExt},
+};
 use mpris_server::{
     Metadata,
     PlaybackStatus::{self, Paused, Playing},
@@ -131,21 +134,27 @@ fn update_metadata(mpris: Rc<Player>, song: &SongObj) {
     let length = Time::from_secs(song.duration() as i64);
     metadata.set_length(Some(length));
 
-    // if let Some(cover) = cover {
-    //     let file = gio::File::for_path(cover);
-    //     match file.query_info(
-    //         "standard::type",
-    //         gio::FileQueryInfoFlags::NONE,
-    //         gio::Cancellable::NONE,
-    //     ) {
-    //         Ok(info) if info.file_type() == gio::FileType::Regular => {
-    //             metadata.set_art_url(Some(file.uri()));
-    //         }
-    //         _ => metadata.set_art_url(None::<String>),
-    //     }
-    // } else {
-    metadata.set_art_url(None::<String>);
-    // }
+    let mut no_cover = true;
+    if let Some(album) = song.imp().album_obj.borrow().as_ref()
+        && let Some(cover) = album.imp().cover.borrow().as_ref()
+    {
+        let file = gio::File::for_path(cover.file_path.clone());
+        match file.query_info(
+            "standard::type",
+            gio::FileQueryInfoFlags::NONE,
+            gio::Cancellable::NONE,
+        ) {
+            Ok(info) if info.file_type() == gio::FileType::Regular => {
+                metadata.set_art_url(Some(file.uri()));
+                no_cover = false;
+            }
+            _ => {}
+        }
+    }
+
+    if no_cover {
+        metadata.set_art_url(None::<String>);
+    }
 
     glib::spawn_future_local(clone!(
         #[weak]

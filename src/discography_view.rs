@@ -11,7 +11,6 @@ use crate::{
     music_controller::MusicAction,
     smooth_scrolled_window::SmoothScrolledWindow,
     utils::{format_time_to_mins, set_cover_art_on_stack},
-    window::Window,
 };
 
 mod imp {
@@ -82,7 +81,7 @@ glib::wrapper! {
 }
 
 impl DiscographyView {
-    pub fn new(win: &Window, sender: Sender<MusicAction>) -> Self {
+    pub fn new(sender: Sender<MusicAction>) -> Self {
         let dv = glib::Object::builder::<DiscographyView>().build();
 
         let scroll = SmoothScrolledWindow::new();
@@ -93,10 +92,6 @@ impl DiscographyView {
         list_box.add_css_class("disc-list");
 
         let factory = clone!(
-            #[weak]
-            win,
-            #[upgrade_or_else]
-            || gtk::Box::new(gtk::Orientation::Horizontal, 0).upcast::<gtk::Widget>(),
             move |item: &glib::Object| -> gtk::Widget {
                 let album = item
                     .downcast_ref::<AlbumObj>()
@@ -105,7 +100,7 @@ impl DiscographyView {
                 let entry = AlbumItem::new(&album.get_songs(), sender.clone());
                 let imp = entry.imp();
                 let cover_stack = imp.cover_stack.get();
-                set_cover_art_on_stack(&win, &cover_stack, album.cover_hash().as_str());
+                set_cover_art_on_stack(&cover_stack, Some(album.clone()));
                 imp.album_title.get().set_label(&album.album_name());
 
                 let mut year = String::from("  -");

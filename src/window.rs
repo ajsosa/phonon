@@ -47,7 +47,6 @@ mod imp {
     use crate::artist_list::ArtistList;
     use crate::discography_view::DiscographyView;
     use crate::marquee_dock::MarqueeDock;
-    use crate::models::MusicLibrary;
     use crate::music_controller::MusicAction;
     use crate::song::SongObj;
 
@@ -73,7 +72,6 @@ mod imp {
         #[template_child]
         pub marquee_dock: TemplateChild<gtk::Box>,
         pub provider: gtk::CssProvider,
-        pub music_library: RefCell<Option<MusicLibrary>>,
         pub artist_list: OnceCell<ArtistList>,
         pub disc_view: OnceCell<DiscographyView>,
         pub marquee_controller: OnceCell<Rc<MarqueeDock>>,
@@ -152,10 +150,10 @@ impl Window {
         let artist_list = ArtistList::new(&win);
         win.imp().split_view.set_sidebar(Some(&artist_list));
 
-        let discography_view = DiscographyView::new(&win, action_sender.clone());
+        let discography_view = DiscographyView::new(action_sender.clone());
         win.imp().main_toolbar.set_content(Some(&discography_view));
 
-        let marqueee = Marquee::new(&win, action_sender.clone(), state_receiever.clone());
+        let marqueee = Marquee::new(action_sender.clone(), state_receiever.clone());
         win.imp().overlay.add_overlay(&marqueee);
 
         let artist_sw = artist_list.scrolled_window();
@@ -234,22 +232,18 @@ impl Window {
     }
 
     fn set_gradient(&self, song: SongObj) {
-        if let Some(music_lib) = self.imp().music_library.borrow().as_ref()
-            && let Some(covers) = music_lib.covers.as_ref()
-        {
-            match covers.get(&song.cover_hash()) {
-                None => {
-                    let new_style = get_new_style("#222831", "#393E46", "#948979");
-                    self.imp().provider.load_from_string(&new_style);
-                }
-                Some(cover) => {
-                    let p1 = get_color(&cover.palette, 0, "#222831");
-                    let p2 = get_color(&cover.palette, 1, "#393E46");
-                    let p3 = get_color(&cover.palette, 2, "#948979");
+        match &song.get_cover_palette() {
+            None => {
+                let new_style = get_new_style("#222831", "#393E46", "#948979");
+                self.imp().provider.load_from_string(&new_style);
+            }
+            Some(palette) => {
+                let p1 = get_color(palette, 0, "#222831");
+                let p2 = get_color(palette, 1, "#393E46");
+                let p3 = get_color(palette, 2, "#948979");
 
-                    let new_style = get_new_style(p1.as_str(), p2.as_str(), p3.as_str());
-                    self.imp().provider.load_from_string(&new_style);
-                }
+                let new_style = get_new_style(p1.as_str(), p2.as_str(), p3.as_str());
+                self.imp().provider.load_from_string(&new_style);
             }
         }
     }
@@ -298,6 +292,15 @@ impl Window {
                                 }
                             };
 
+                            let covers = match music_lib.covers.as_ref() {
+                                Some(c) => c,
+                                None => {
+                                    eprintln!("Failed to load music library");
+                                    win.load_music_failed();
+                                    return;
+                                }
+                            };
+
                             for artist in artists.iter() {
                                 let artist_obj = ArtistObj::from_model(artist);
 
@@ -311,6 +314,9 @@ impl Window {
 
                                 for album in albums.iter() {
                                     let album_obj = AlbumObj::from_model(album);
+                                    if let Some(cover) = covers.get(&album.cover_hash) {
+                                        album_obj.set_cover(cover.clone());
+                                    }
 
                                     let songs = match album.songs.as_ref() {
                                         Some(s) => s,
@@ -323,6 +329,7 @@ impl Window {
                                     for song in songs.iter() {
                                         let song_obj = SongObj::from_model(song);
                                         song_obj.set_artist_obj(artist_obj.clone());
+                                        song_obj.set_album_obj(album_obj.clone());
                                         album_obj.add_song(song_obj.clone());
                                         song_objs.push(song_obj);
                                     }
@@ -343,8 +350,6 @@ impl Window {
                                 win.load_music_failed();
                                 return;
                             }
-
-                            win.imp().music_library.borrow_mut().replace(music_lib);
 
                             match win.load_music_done() {
                                 Ok(_) => {}
@@ -421,8 +426,6 @@ impl Window {
         if let Some(artist_list) = self.imp().artist_list.get() {
             artist_list.clear();
         }
-
-        self.imp().music_library.replace(None);
     }
 }
 

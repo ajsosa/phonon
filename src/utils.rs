@@ -7,8 +7,8 @@ use std::cmp::max;
 use std::time::{Duration, Instant};
 use std::{cell::RefCell, rc::Rc};
 
+use crate::album::AlbumObj;
 use crate::models::FadeState;
-use crate::window::Window;
 
 const PLAYING_IMAGE_FADE_DURATION_MS: u64 = 200;
 
@@ -77,14 +77,9 @@ pub fn print_gobject_prop_set_err_or_none(
     eprintln!("error setting property {} on {}: {}", prop, obj, e);
 }
 
-pub fn set_cover_art_on_stack(win: &Window, cover_stack: &gtk::Stack, hash: &str) {
-    if let Some(music_lib) = win.imp().music_library.borrow().as_ref()
-        && let Some(covers) = music_lib.covers.as_ref()
-    {
-        let cover = covers.get(hash);
-        cover_stack.set_visible_child_name(NO_COVER);
-
-        if let Some(c) = cover {
+pub fn set_cover_art_on_stack(cover_stack: &gtk::Stack, album: Option<AlbumObj>) {
+    if let Some(album) = album {
+        if let Some(c) = album.imp().cover.borrow().as_ref() {
             cover_stack.set_visible_child_name(COVER);
             if let Some(image) = cover_stack
                 .visible_child()
@@ -95,6 +90,8 @@ pub fn set_cover_art_on_stack(win: &Window, cover_stack: &gtk::Stack, hash: &str
                 cover_stack.set_visible_child_name(NO_COVER);
             }
         }
+    } else {
+        cover_stack.set_visible_child_name(NO_COVER);
     }
 }
 
