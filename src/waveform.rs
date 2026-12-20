@@ -552,7 +552,7 @@ fn setup_gestures(widget: &WaveForm, sender: Sender<MusicAction>) {
         #[weak]
         obj,
         move |_, x, _| {
-            let position = obj.position_for_x(x as f64);
+            let position = obj.position_for_x(x);
             obj.set_hover_position(position);
         }
     ));

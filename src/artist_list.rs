@@ -150,13 +150,26 @@ impl ArtistList {
 
         let search_bar = &artist_list.imp().search_bar;
         search_bar.connect_entry(&*artist_list.imp().search_entry);
+        search_bar.connect_search_mode_enabled_notify(clone!(
+            #[weak]
+            artist_list,
+            move |bar| {
+                if !bar.is_search_mode() && artist_list.imp().search_button.is_active() {
+                    artist_list.imp().search_button.set_active(false);
+                }
+            }
+        ));
 
         artist_list.imp().search_button.connect_toggled(clone!(
             #[weak]
             search_bar,
-            move |_| {
+            move |button| {
                 let current_mode = search_bar.is_search_mode();
-                search_bar.set_search_mode(!current_mode);
+                if button.is_active() && !current_mode {
+                    search_bar.set_search_mode(true);
+                } else if current_mode {
+                    search_bar.set_search_mode(false);
+                }
             }
         ));
 

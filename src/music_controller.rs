@@ -294,6 +294,10 @@ impl MusicController {
                 if let Some(song) = self.current_song.as_ref() {
                     let pos = position * song.duration() as f64;
                     self.seek_to(pos);
+                    if !self.is_playing.get() {
+                        self.play();
+                        let _ = sender.try_broadcast(MusicStatus::Playing { song: None });
+                    }
                 }
             }
             MusicAction::Next => {
