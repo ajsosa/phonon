@@ -228,6 +228,11 @@ mod imp {
             let empty_color =
                 &gdk::RGBA::new(fg_color.red(), fg_color.green(), fg_color.blue(), 0.3);
 
+            let left_line_dark_color = gdk::RGBA::new(0.0, 0.0, 0.0, 0.6);
+            let left_line_light_color = gdk::RGBA::new(1.0, 1.0, 1.0, 0.6);
+            let right_line_color =
+                gdk::RGBA::new(fg_color.red(), fg_color.green(), fg_color.blue(), 0.6);
+
             let peaks = self.peaks.borrow();
             if let Some(ref sample_peaks) = *peaks {
                 let n_peaks = sample_peaks.len();
@@ -316,8 +321,19 @@ mod imp {
                 let hover = (*self.hover_position.borrow()).clamp(0.0, 1.0) as f32;
                 if hover > 0.0 && hover != pos {
                     let hover_x = pad + hover * span;
-                    let hover_color =
-                        gdk::RGBA::new(fg_color.red(), fg_color.green(), fg_color.blue(), 0.6);
+                    let hover_color = if hover < pos {
+                        // Invert against the fully-played fill so the line stays visible.
+                        let lum = 0.299 * fg_color.red()
+                            + 0.587 * fg_color.green()
+                            + 0.114 * fg_color.blue();
+                        if lum > 0.5 {
+                            left_line_dark_color
+                        } else {
+                            left_line_light_color
+                        }
+                    } else {
+                        right_line_color
+                    };
                     let line_w = 1.0;
                     let line = gsk::PathBuilder::new();
                     line.move_to(hover_x - line_w / 2.0, pad);

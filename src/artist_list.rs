@@ -135,9 +135,10 @@ impl ArtistList {
     }
 
     pub fn set_artists(&self, artists: Vec<ArtistObj>) {
+        let album_count: u32 = artists.iter().map(|item| item.album_count()).sum();
         self.imp()
             .subtitle
-            .set_label(format!("{} Artists", artists.len()).as_str());
+            .set_label(format!("{} Artists - {} Albums", artists.len(), album_count).as_str());
         self.imp().artist_objects.replace(artists);
     }
 
