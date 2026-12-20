@@ -2,6 +2,14 @@
   background: red;
 }
 
+.debug2 {
+  background: blue;
+}
+
+.debug3 {
+  background: green;
+}
+
 .queuerow-box-song-details {
   margin-left: 12px;
   margin-right: 12px;

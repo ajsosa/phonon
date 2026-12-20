@@ -13,196 +13,192 @@ template $Marquee: Box {
     "marquee",
   ]
 
-  CenterBox {
+  Box {
     margin-top: 5;
     margin-bottom: 5;
     halign: fill;
     hexpand: true;
-    shrink-center-last: true;
 
-    start-widget: Box {
-      orientation: horizontal;
-
-      Stack album_cover_stack {
-        name: "album_cover_stack";
-
-        [child]
-        StackPage no_cover_page {
-          name: "no-cover";
-
-          child: Image {
-            name: "no-cover-img";
-            icon-name: "audio-x-generic-symbolic";
-            overflow: hidden;
-            pixel-size: 32;
-            valign: center;
-            halign: center;
-            width-request: 60;
-            height-request: 60;
-            margin-start: 10;
-
-            styles [
-              "dim-label",
-              "songcover-small",
-              "songcover-small-no-img",
-            ]
-
-            accessibility {
-              label: "Missing album cover";
-            }
-          };
-        }
-
-        [child]
-        StackPage cover_page {
-          name: "cover";
-
-          child: Image {
-            name: "cover-img";
-            margin-start: 10;
-            overflow: hidden;
-            pixel-size: 60;
-            halign: center;
-            valign: center;
-
-            styles [
-              "songcover-small",
-            ]
-
-            accessibility {
-              label: "Album cover";
-            }
-          };
-        }
-      }
+    Adw.Clamp {
+      maximum-size: 300;
+      tightening-threshold: 300;
+      halign: start;
 
       Box {
-        orientation: vertical;
-        valign: center;
-        halign: start;
-        margin-start: 10;
+        orientation: horizontal;
 
-        Label song_label {
-          halign: start;
-          label: _("");
-          ellipsize: end;
+        Stack album_cover_stack {
+          name: "album_cover_stack";
 
-          styles [
-            "heading",
-          ]
+          [child]
+          StackPage no_cover_page {
+            name: "no-cover";
+
+            child: Image {
+              name: "no-cover-img";
+              icon-name: "audio-x-generic-symbolic";
+              overflow: hidden;
+              pixel-size: 32;
+              valign: center;
+              halign: center;
+              width-request: 60;
+              height-request: 60;
+              margin-start: 10;
+
+              styles [
+                "dim-label",
+                "songcover-small",
+                "songcover-small-no-img",
+              ]
+
+              accessibility {
+                label: "Missing album cover";
+              }
+            };
+          }
+
+          [child]
+          StackPage cover_page {
+            name: "cover";
+
+            child: Image {
+              name: "cover-img";
+              margin-start: 10;
+              overflow: hidden;
+              pixel-size: 60;
+              halign: center;
+              valign: center;
+
+              styles [
+                "songcover-small",
+              ]
+
+              accessibility {
+                label: "Album cover";
+              }
+            };
+          }
         }
-
-        Label artist_label {
-          halign: start;
-          label: _("");
-          ellipsize: end;
-
-          styles [
-            "dim-label",
-          ]
-        }
-      }
-    };
-
-    center-widget: Box {
-      hexpand: true;
-      orientation: vertical;
-      valign: center;
-
-      Adw.Clamp {
-        maximum-size: 400;
 
         Box {
           orientation: vertical;
-          halign: fill;
+          valign: center;
+          halign: start;
+          margin-start: 10;
 
-          Box waveform_box {
-            halign: fill;
-            orientation: vertical;
+          Inscription song_label {
+            halign: start;
+            text: _("");
+            nat-chars: 100;
+            min-chars: 10;
+            text-overflow: ellipsize_end;
+
+            styles [
+              "heading",
+            ]
           }
 
-          Box {
-            halign: fill;
-            hexpand: true;
-            orientation: horizontal;
+          Inscription artist_label {
+            halign: start;
+            text: _("");
+            nat-chars: 100;
+            min-chars: 10;
+            text-overflow: ellipsize_end;
 
-            Label elapsed_label {
-              halign: start;
-              hexpand: true;
-              label: _("");
-
-              styles [
-                "caption",
-                "numeric",
-              ]
-            }
-
-            Label remaining_label {
-              halign: end;
-              label: _("");
-
-              styles [
-                "caption",
-                "numeric",
-              ]
-            }
+            styles [
+              "dim-label",
+            ]
           }
         }
       }
+    }
 
-      Box {
+    Box {
+      halign: start;
+      valign: center;
+      margin-start: 10;
+
+      Button prev_button {
         halign: center;
         valign: center;
-        hexpand: true;
 
-        Button prev_button {
-          halign: center;
-          valign: center;
+        styles [
+          "circular",
+          "small",
+        ]
 
-          styles [
-            "circular",
-            "small",
-          ]
-
-          Image {
-            icon-name: "media-skip-backward-symbolic";
-            pixel-size: 13;
-          }
-        }
-
-        ToggleButton play_button {
-          margin-start: 10;
-          margin-end: 10;
-          halign: center;
-          valign: center;
-
-          styles [
-            "circular",
-          ]
-
-          Image play_button_image {
-            icon-name: "media-playback-start-symbolic";
-          }
-        }
-
-        Button next_button {
-          halign: center;
-          valign: center;
-
-          styles [
-            "circular",
-            "small",
-          ]
-
-          Image {
-            icon-name: "media-skip-forward-symbolic";
-            pixel-size: 13;
-          }
+        Image {
+          icon-name: "media-skip-backward-symbolic";
+          pixel-size: 13;
         }
       }
-    };
 
-    end-widget: Box {
+      ToggleButton play_button {
+        margin-start: 10;
+        margin-end: 10;
+        halign: center;
+        valign: center;
+
+        styles [
+          "circular",
+        ]
+
+        Image play_button_image {
+          icon-name: "media-playback-start-symbolic";
+        }
+      }
+
+      Button next_button {
+        halign: center;
+        valign: center;
+
+        styles [
+          "circular",
+          "small",
+        ]
+
+        Image {
+          icon-name: "media-skip-forward-symbolic";
+          pixel-size: 13;
+        }
+      }
+    }
+
+    Box {
+      orientation: horizontal;
+      halign: fill;
+      hexpand: true;
+      margin-start: 10;
+      margin-end: 10;
+
+      Label elapsed_label {
+        label: _("");
+        halign: start;
+
+        styles [
+          "caption",
+          "numeric",
+        ]
+      }
+
+      Box waveform_box {
+        halign: fill;
+        hexpand: true;
+        orientation: vertical;
+      }
+
+      Label remaining_label {
+        label: _("");
+        halign: end;
+
+        styles [
+          "caption",
+          "numeric",
+        ]
+      }
+    }
+
+    Box {
       orientation: horizontal;
       halign: end;
       valign: center;
@@ -252,6 +248,6 @@ template $Marquee: Box {
           "circular",
         ]
       }
-    };
+    }
   }
 }

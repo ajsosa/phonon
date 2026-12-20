@@ -42,9 +42,9 @@ mod imp {
         #[template_child]
         pub album_cover_stack: TemplateChild<gtk::Stack>,
         #[template_child]
-        pub song_label: TemplateChild<gtk::Label>,
+        pub song_label: TemplateChild<gtk::Inscription>,
         #[template_child]
-        pub artist_label: TemplateChild<gtk::Label>,
+        pub artist_label: TemplateChild<gtk::Inscription>,
         #[template_child]
         pub next_button: TemplateChild<gtk::Button>,
         #[template_child]
@@ -210,14 +210,23 @@ impl Marquee {
 
     fn update_marquee(&self, win: &Window, song: SongObj) {
         set_cover_art_on_stack(
-            &win,
+            win,
             &self.imp().album_cover_stack,
             song.clone().cover_hash().as_str(),
         );
-        self.imp().song_label.set_label(song.song_name().as_str());
+        self.imp().song_label.set_text(Some(song.song_name().as_str()));
         self.imp()
             .artist_label
-            .set_label(song.artist_name().as_str());
+            .set_text(Some(song.artist_name().as_str()));
+
+        self
+            .imp()
+            .elapsed_label
+            .set_text(format_time(0, false).as_str());
+        self
+            .imp()
+            .remaining_label
+            .set_label(format_time(song.duration(), true).as_str());
 
         if let Some(peaks) = song.peaks() {
             if let Some(waveform) = self.imp().waveform.borrow().as_ref() {
