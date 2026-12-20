@@ -12,8 +12,8 @@ use sha2::{Digest, Sha256};
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::error::Error;
-use std::fs;
-use std::fs::{File, create_dir};
+use std::fs::{self, create_dir_all};
+use std::fs::File;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 use url::Url;
@@ -24,20 +24,21 @@ const UNKNOWN_ARTIST: &str = "Unknown Artist";
 const UNKNOWN_ALBUM: &str = "Unknown Album";
 const UNKNOWN_SONG: &str = "Unknown Song";
 
+const APP_CACHE_DIR: &str = "phonon";
+
 // TODO: Cleanup error handling
-// TODO: Change directory to phonon and make getting cache flatpak friendly
 pub fn collect_songs(music_dir: PathBuf) -> Result<MusicLibrary, Box<dyn Error>> {
-    let cache_dir = glib::user_cache_dir().join("bs-player");
+    let cache_dir = glib::user_cache_dir().join(APP_CACHE_DIR);
     let covers_dir = cache_dir.clone().join("covers");
     let mut covers: HashMap<String, Cover>;
     let mut cover_dir_exists = covers_dir.exists();
 
     if !cover_dir_exists {
-        match create_dir(&covers_dir) {
+        match create_dir_all(&covers_dir) {
             Ok(_) => cover_dir_exists = true,
             Err(e) => {
                 let msg = format!(
-                    "Failed to create covers directory at {}: {}",
+                    "Failed to create cache directory at {}: {}",
                     covers_dir.as_path().display(),
                     e
                 );
@@ -352,7 +353,7 @@ fn process_new_cover(file_path: &PathBuf, hash: &str) -> Result<Cover, Box<dyn E
     };
 
     let cache_dir = glib::user_cache_dir();
-    let cover_dir = cache_dir.as_path().join("bs-player/covers");
+    let cover_dir = cache_dir.as_path().join(APP_CACHE_DIR).join("covers");
     let cover_path = cover_dir.join(format!("{}.png", hash));
 
     let scaled_cover = match scale_and_cache_image(&cover_bytes, cover_path.as_path()) {
@@ -537,3 +538,4 @@ pub fn is_music_file(file: &str) -> bool {
         || file.ends_with("flac")
         || file.ends_with("m4a")
 }
+
