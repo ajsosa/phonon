@@ -32,6 +32,66 @@ fn ease(t: f64) -> f64 {
     t * t * (3.0 - 2.0 * t)
 }
 
+// Peak smoothing: each pass averages every peak with its neighbours within
+// `SMOOTH_RADIUS` (a window of 2 * SMOOTH_RADIUS + 1 taps), clamped at the
+// ends. Raise either value for a softer, more rounded waveform.
+const SMOOTH_PASSES: usize = 2;
+const SMOOTH_RADIUS: usize = 2;
+
+/// Moving-average smoothing of peak amplitudes, applied when peaks are set
+/// so the drawn silhouette is softer and less angular.
+fn smooth_peaks(peaks: &[Peak]) -> Vec<Peak> {
+    if peaks.is_empty() || SMOOTH_RADIUS == 0 {
+        return peaks.to_vec();
+    }
+
+    let n = peaks.len();
+    let mut result = peaks.to_vec();
+
+    for _ in 0..SMOOTH_PASSES {
+        let smoothed: Vec<Peak> = (0..n)
+            .map(|i| {
+                let start = i.saturating_sub(SMOOTH_RADIUS);
+                let end = std::cmp::min(i + SMOOTH_RADIUS + 1, n);
+                let mut sum = Peak::default();
+                for p in &result[start..end] {
+                    sum.left += p.left;
+                    sum.right += p.right;
+                }
+                let count = (end - start) as f64;
+                Peak {
+                    left: sum.left / count,
+                    right: sum.right / count,
+                }
+            })
+            .collect();
+        result = smoothed;
+    }
+
+    result
+}
+
+/// Append a Catmull-Rom smoothed cubic chain through `pts`. The first point
+/// must already be the path's current position; every subsequent point is
+/// reached with a cubic Bézier segment derived from its neighbours.
+fn curve_chain(path: &gtk::gsk::PathBuilder, pts: &[(f32, f32)]) {
+    let n = pts.len();
+    for j in 0..n.saturating_sub(1) {
+        let prev = pts[j.saturating_sub(1)];
+        let cur = pts[j];
+        let next = pts[j + 1];
+        let next2 = pts[std::cmp::min(j + 2, n - 1)];
+
+        // Catmull-Rom tangents converted to cubic Bézier control points.
+        let cp1x = cur.0 + (next.0 - prev.0) / 6.0;
+        let cp1y = cur.1 + (next.1 - prev.1) / 6.0;
+        let cp2x = next.0 - (next2.0 - cur.0) / 6.0;
+        let cp2y = next.1 - (next2.1 - cur.1) / 6.0;
+
+        path.cubic_to(cp1x, cp1y, cp2x, cp2y, next.0, next.1);
+    }
+}
+
 mod imp {
     use glib::subclass::types::ObjectSubclassIsExt;
     use gtk::prelude::{SnapshotExt, WidgetExt, WidgetExtManual};
@@ -152,37 +212,32 @@ mod imp {
                 let mid = h / 2.0;
                 let usable_h = (mid - pad) * Y_SCALE;
 
-                // Build a closed, mirrored path: top envelope left-to-right,
-                // bottom envelope right-to-left, then filled.
+                // Precompute the mirrored envelope points once; the curve
+                // helper derives its control points from neighbours.
+                let mut top_pts: Vec<(f32, f32)> = Vec::with_capacity(n_peaks);
+                let mut bottom_pts: Vec<(f32, f32)> = Vec::with_capacity(n_peaks);
+                for i in 0..n_peaks {
+                    let x = pad + i as f32 * x_scale;
+                    let amp = sample_peaks[i]
+                        .left
+                        .max(sample_peaks[i].right)
+                        .clamp(0.0, 1.0) as f32
+                        * scale;
+                    top_pts.push((x, mid - amp * usable_h));
+                    bottom_pts.push((x, mid + amp * usable_h));
+                }
+
+                // Build a closed, mirrored path: smooth top envelope
+                // left-to-right, bottom envelope right-to-left, then filled.
                 let path = gsk::PathBuilder::new();
 
-                (0..n_peaks).for_each(|i| {
-                    let x = pad + i as f32 * x_scale;
-                    let amp = sample_peaks[i]
-                        .left
-                        .max(sample_peaks[i].right)
-                        .clamp(0.0, 1.0) as f32
-                        * scale;
-                    let y = mid - amp * usable_h;
-
-                    if i == 0 {
-                        path.move_to(x, y);
-                    } else {
-                        path.line_to(x, y);
-                    }
-                });
-
-                for i in (0..n_peaks).rev() {
-                    let x = pad + i as f32 * x_scale;
-                    let amp = sample_peaks[i]
-                        .left
-                        .max(sample_peaks[i].right)
-                        .clamp(0.0, 1.0) as f32
-                        * scale;
-                    let y = mid + amp * usable_h;
-
-                    path.line_to(x, y);
-                }
+                path.move_to(top_pts[0].0, top_pts[0].1);
+                curve_chain(&path, &top_pts);
+                // Straight cap at the right edge, then the bottom envelope
+                // runs right-to-left as another smooth chain.
+                path.line_to(bottom_pts[n_peaks - 1].0, bottom_pts[n_peaks - 1].1);
+                bottom_pts.reverse();
+                curve_chain(&path, &bottom_pts);
 
                 path.close();
 
@@ -207,6 +262,8 @@ mod imp {
                 self.obj().queue_draw();
                 return;
             };
+
+            let peaks = smooth_peaks(&peaks);
 
             if self.peaks.borrow().is_some() {
                 // There is a current waveform: collapse it to a flat line,
