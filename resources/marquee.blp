@@ -206,7 +206,9 @@ template $Marquee: Box {
       margin-end: 10;
 
       Box {
-        Button volume_button {
+        MenuButton volume_button {
+          direction: up;
+
           styles [
             "circular",
             "small",
@@ -216,32 +218,31 @@ template $Marquee: Box {
             icon-name: "audio-volume-medium-symbolic";
             pixel-size: 13;
           }
-        }
 
-        Popover volume_popover {
-          position: top;
+          popover: Popover volume_popover {
 
-          [content]
-          Adw.Bin {
-            hexpand: true;
-            vexpand: true;
-
-            Scale {
-              orientation: horizontal;
+            [content]
+            Adw.Bin {
               hexpand: true;
               vexpand: true;
-              width-request: 200;
 
-              adjustment: Adjustment volume_adj {
-                lower: 0.0;
-                upper: 100.0;
-                value: 100.0;
-                step-increment: 0.05;
-                page-increment: 0.0;
-                page-size: 1.0;
-              };
+              Scale {
+                orientation: horizontal;
+                hexpand: true;
+                vexpand: true;
+                width-request: 200;
+
+                adjustment: Adjustment volume_adj {
+                  lower: 0.0;
+                  upper: 100.0;
+                  value: 100.0;
+                  step-increment: 0.05;
+                  page-increment: 0.0;
+                  page-size: 1.0;
+                };
+              }
             }
-          }
+          };
         }
       }
 
@@ -258,7 +259,10 @@ template $Marquee: Box {
       }
 
       Button menu_button {
-        styles ["circular", "small"]
+        styles [
+          "circular",
+          "small",
+        ]
 
         Image {
           icon-name: "open-menu-symbolic";

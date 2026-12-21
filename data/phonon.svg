@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   width="128mm"
+   height="128mm"
+   viewBox="0 0 128 128"
+   version="1.1"
+   id="svg1"
+   xml:space="preserve"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg"><defs
+     id="defs1"><style
+       type="text/css"
+       id="style1">
+   <![CDATA[
+    .fil1 {fill:white}
+    .fil0 {fill:white;fill-rule:nonzero}
+   ]]>
+  </style></defs><g
+     id="layer4"><circle
+       style="fill:#593888;fill-opacity:1;stroke:none;stroke-width:0.27582;stroke-opacity:1"
+       id="path10"
+       cx="63.799534"
+       cy="63.567535"
+       r="62.639542" /></g><g
+     id="layer1"
+     style="display:inline"><path
+       id="path1"
+       style="display:inline;fill:#ffffff;stroke:#ffffff;stroke-width:0.203573;stroke-opacity:1"
+       d="m 63.965584,20.984867 c -23.731884,3.6e-5 -42.970367,19.238519 -42.970403,42.970402 3.5e-5,23.731883 19.238519,42.970361 42.970403,42.970401 23.731882,-4e-5 42.970356,-19.238518 42.970406,-42.970401 -5e-5,-23.731883 -19.238524,-42.970366 -42.970406,-42.970402 z m 2.730789,6.131408 c 1.651131,1.255956 3.945901,5.813975 7.293261,7.253984 3.100789,1.333938 5.650055,0.359083 13.024156,1.332987 2.223521,0.293665 5.70687,1.062413 7.512281,3.060209 3.790435,4.592882 9.043789,13.132139 9.043789,25.191814 10e-6,3.237323 -0.39262,7.314995 -1.7805,11.77712 -0.84637,3.228109 -3.98742,4.15418 -6.663496,5.395274 -5.355094,2.555107 -8.529849,2.67683 -13.147749,5.796607 -2.106964,1.423437 -5.69073,5.231382 -8.057573,7.572094 -2.002543,1.980428 -2.755668,2.760249 -5.68387,5.038083 -2.111183,1.992993 -4.831747,2.922573 -7.620257,3.470553 C 49.594136,105.22741 24.361616,88.57197 24.361713,63.955269 24.212614,42.708051 40.12367,28.496707 59.916335,24.555883 c 2.872247,-0.291705 5.151548,1.321658 6.780038,2.560392 z" /><circle
+       style="fill:#ffffff;fill-opacity:1;stroke:#ffffff;stroke-width:0.126118;stroke-opacity:1"
+       id="path9"
+       cx="47.798824"
+       cy="73.771324"
+       r="7.9129024"
+       transform="rotate(14.48895)" /><circle
+       style="fill:#ffffff;fill-opacity:1;stroke:none;stroke-width:0.203573;stroke-opacity:1"
+       id="circle9"
+       cx="63.905163"
+       cy="63.754826"
+       r="12.772712" /></g></svg>

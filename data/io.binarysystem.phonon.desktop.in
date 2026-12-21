@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Phonon
+Comment=Listen to your music
+Exec=phonon
+Icon=io.binarysystem.phonon
+Terminal=false
+Type=Application
+Categories=AudioVideo;Audio;Player;
+Keywords=audio;music;player;
+SingleMainWindow=true

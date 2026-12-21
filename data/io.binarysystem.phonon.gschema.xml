@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="io.binarysystem.phonon" path="/io/binarysystem/phonon/">
+    <key name="current-song" type="u">
+        <default>0</default>
+    </key>
+    <key name="width" type="i">
+        <default>1080</default>
+    </key>
+    <key name="height" type="i">
+        <default>760</default>
+    </key>
+    <key name="music-dir" type="s">
+        <default>""</default>
+    </key>
+    <key name="match-covers" type="b">
+        <default>true</default>
+    </key>
+    <key name="volume" type="d">
+        <default>100.0</default>
+    </key>
+    <key name="keybindings" type="a{su}">
+        <default>{}</default>
+        <summary>Single-key bindings</summary>
+        <description>Map of action names to GTK key values (u32). Use 0 to clear/unbind.</description>
+    </key>
+  </schema>
+</schemalist>

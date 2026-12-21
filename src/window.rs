@@ -4,7 +4,7 @@ use adw::gdk::Display;
 use color_thief::Color;
 use gio::glib::subclass::types::ObjectSubclassIsExt;
 use gtk::{
-    gio,
+    gio::{self, Settings, SettingsBindFlags},
     glib::{self, clone},
     prelude::*,
 };
@@ -117,6 +117,17 @@ impl Window {
     pub fn new<P: IsA<gtk::Application>>(app: &P) -> Self {
         let win = glib::Object::builder::<Window>()
             .property("application", app)
+            .build();
+
+        let settings = Settings::new("io.binarysystem.phonon");
+        settings
+            .bind("width", &win, "default-width")
+            .flags(SettingsBindFlags::DEFAULT)
+            .build();
+
+        settings
+            .bind("height", &win, "default-height")
+            .flags(SettingsBindFlags::DEFAULT)
             .build();
 
         win.imp()

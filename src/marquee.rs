@@ -1,6 +1,6 @@
 use gtk::{
     glib::{self, clone, object::ObjectExt, subclass::types::ObjectSubclassIsExt},
-    prelude::{AdjustmentExt, BoxExt, ButtonExt, PopoverExt, ToggleButtonExt, WidgetExt},
+    prelude::{AdjustmentExt, BoxExt, ButtonExt, ToggleButtonExt, WidgetExt},
 };
 
 use crate::{
@@ -49,7 +49,7 @@ mod imp {
         #[template_child]
         pub prev_button: TemplateChild<gtk::Button>,
         #[template_child]
-        pub volume_button: TemplateChild<gtk::Button>,
+        pub volume_button: TemplateChild<gtk::MenuButton>,
         #[template_child]
         pub volume_popover: TemplateChild<gtk::Popover>,
         #[template_child]
@@ -121,15 +121,15 @@ impl Marquee {
             let _ = tx3.try_send(MusicAction::Previous);
         });
 
-        marquee.imp().volume_button.connect_clicked(clone!(
-            #[weak]
-            marquee,
-            move |_| {
-                if !marquee.imp().volume_popover.is_visible() {
-                    marquee.imp().volume_popover.popup();
-                }
-            }
-        ));
+        // marquee.imp().volume_button.connect_clicked(clone!(
+        //     #[weak]
+        //     marquee,
+        //     move |_| {
+        //         if !marquee.imp().volume_popover.is_visible() {
+        //             marquee.imp().volume_popover.popup();
+        //         }
+        //     }
+        // ));
 
         let tx4 = sender.clone();
         marquee.imp().volume_adj.connect_value_changed(move |adj| {
