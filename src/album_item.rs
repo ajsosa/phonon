@@ -124,6 +124,7 @@ fn create_song_item(song: SongObj) -> gtk::Box {
     let track_label = gtk::Label::new(Some(format!("{:2}", song.track_number()).as_str()));
     track_label.set_margin_end(20);
     track_label.add_css_class("dim-label");
+    track_label.add_css_class("monospace");
     entry_box.append(&track_label);
 
     let track_name = gtk::Label::new(Some(song.song_name().as_str()));

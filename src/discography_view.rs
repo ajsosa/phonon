@@ -91,37 +91,35 @@ impl DiscographyView {
         list_box.set_selection_mode(gtk::SelectionMode::None);
         list_box.add_css_class("disc-list");
 
-        let factory = clone!(
-            move |item: &glib::Object| -> gtk::Widget {
-                let album = item
-                    .downcast_ref::<AlbumObj>()
-                    .expect("Factory item should be an AlbumObj");
+        let factory = clone!(move |item: &glib::Object| -> gtk::Widget {
+            let album = item
+                .downcast_ref::<AlbumObj>()
+                .expect("Factory item should be an AlbumObj");
 
-                let entry = AlbumItem::new(&album.get_songs(), sender.clone());
-                let imp = entry.imp();
-                let cover_stack = imp.cover_stack.get();
-                set_cover_art_on_stack(&cover_stack, Some(album.clone()));
-                imp.album_title.get().set_label(&album.album_name());
+            let entry = AlbumItem::new(&album.get_songs(), sender.clone());
+            let imp = entry.imp();
+            let cover_stack = imp.cover_stack.get();
+            set_cover_art_on_stack(&cover_stack, Some(album.clone()));
+            imp.album_title.get().set_label(&album.album_name());
 
-                let mut year = String::from("  -");
-                if album.release_date() > 1900 {
-                    year = format!("{}", album.release_date());
-                }
-
-                imp.album_year.get().set_label(&year);
-                imp.album_runtime
-                    .get()
-                    .set_label(format_time_to_mins(album.runtime()).as_str());
-
-                gtk::ListBoxRow::builder()
-                    .activatable(false)
-                    .selectable(false)
-                    .focusable(false)
-                    .child(&entry)
-                    .build()
-                    .upcast::<gtk::Widget>()
+            let mut year = String::from("  -");
+            if album.release_date() > 1900 {
+                year = format!("{}", album.release_date());
             }
-        );
+
+            imp.album_year.get().set_label(&year);
+            imp.album_runtime
+                .get()
+                .set_label(format_time_to_mins(album.runtime()).as_str());
+
+            gtk::ListBoxRow::builder()
+                .activatable(false)
+                .selectable(false)
+                .focusable(false)
+                .child(&entry)
+                .build()
+                .upcast::<gtk::Widget>()
+        });
         list_box.bind_model(Some(&disc_store), factory);
 
         list_box.set_header_func(|row, before| {

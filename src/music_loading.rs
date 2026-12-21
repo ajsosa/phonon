@@ -12,8 +12,8 @@ use sha2::{Digest, Sha256};
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::error::Error;
-use std::fs::{self, create_dir_all};
 use std::fs::File;
+use std::fs::{self, create_dir_all};
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 use url::Url;
@@ -538,4 +538,3 @@ pub fn is_music_file(file: &str) -> bool {
         || file.ends_with("flac")
         || file.ends_with("m4a")
 }
-

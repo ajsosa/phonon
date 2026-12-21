@@ -6,15 +6,15 @@ mod discography_view;
 mod marquee;
 mod marquee_dock;
 mod models;
+mod mpris;
 mod music_controller;
 mod music_loading;
 mod smooth_scrolled_window;
 mod song;
 mod utils;
-mod window;
 mod wave_generator;
 mod waveform;
-mod mpris;
+mod window;
 
 use gtk::{
     gio::prelude::{ApplicationExt, ApplicationExtManual},

@@ -1,6 +1,9 @@
 use futures::{StreamExt, stream};
 use gstreamer::ClockTime;
-use gtk::glib::{self, ControlFlow, clone, subclass::types::ObjectSubclassIsExt};
+use gtk::{
+    gio::prelude::SettingsExt,
+    glib::{self, ControlFlow, clone, subclass::types::ObjectSubclassIsExt},
+};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -266,6 +269,9 @@ impl MusicController {
         match action {
             MusicAction::SetSong { song } => {
                 self.set_new_song(&song);
+                win.set_app_title(
+                    format!("{} - {}", song.artist_name(), song.song_name()).as_str(),
+                );
                 let _ = sender.try_broadcast(MusicStatus::SongSet { song });
             }
             MusicAction::TogglePlay => {
@@ -280,8 +286,19 @@ impl MusicController {
             MusicAction::Play { song } => {
                 let mut song_clone = None;
                 if let Some(song) = song {
+                    win.set_app_title(
+                        format!("{} - {}", song.artist_name(), song.song_name()).as_str(),
+                    );
                     self.set_new_song(&song);
                     song_clone = Some(song.clone());
+                    if let Some(settings) = win.imp().settings.get() {
+                        match settings.set_uint("current-song", song.index()) {
+                            Ok(_) => (),
+                            Err(e) => {
+                                eprintln!("Failed to write current song to gsettings: {}", e);
+                            }
+                        }
+                    }
                 }
                 let _ = sender.try_broadcast(MusicStatus::Playing { song: song_clone });
                 self.play();

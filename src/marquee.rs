@@ -1,4 +1,5 @@
 use gtk::{
+    gio::{Settings, SettingsBindFlags, prelude::SettingsExtManual},
     glib::{self, clone, object::ObjectExt, subclass::types::ObjectSubclassIsExt},
     prelude::{AdjustmentExt, BoxExt, ButtonExt, ToggleButtonExt, WidgetExt},
 };
@@ -62,6 +63,8 @@ mod imp {
         pub elapsed_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub remaining_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub volume_image: TemplateChild<gtk::Image>,
         pub waveform: RefCell<Option<WaveForm>>,
     }
 
@@ -99,8 +102,14 @@ impl Marquee {
     pub fn new(
         sender: async_channel::Sender<MusicAction>,
         mut receiver: async_broadcast::Receiver<MusicStatus>,
+        settings: &Settings,
     ) -> Self {
         let marquee = glib::Object::builder::<Marquee>().build();
+
+        settings
+            .bind("volume", &*marquee.imp().volume_adj, "value")
+            .flags(SettingsBindFlags::DEFAULT)
+            .build();
 
         let tx = sender.clone();
         let handler = marquee.imp().play_button.connect_toggled(move |button| {
@@ -121,22 +130,28 @@ impl Marquee {
             let _ = tx3.try_send(MusicAction::Previous);
         });
 
-        // marquee.imp().volume_button.connect_clicked(clone!(
-        //     #[weak]
-        //     marquee,
-        //     move |_| {
-        //         if !marquee.imp().volume_popover.is_visible() {
-        //             marquee.imp().volume_popover.popup();
-        //         }
-        //     }
-        // ));
-
         let tx4 = sender.clone();
-        marquee.imp().volume_adj.connect_value_changed(move |adj| {
-            let mut new_volume = adj.value() * 0.01;
-            new_volume *= new_volume;
-            let _ = tx4.try_send(MusicAction::Volume { val: new_volume });
-        });
+        marquee.imp().volume_adj.connect_value_changed(clone!(
+            #[weak]
+            marquee,
+            move |adj| {
+                let mut new_volume = adj.value() * 0.01;
+                new_volume *= new_volume;
+                let _ = tx4.try_send(MusicAction::Volume { val: new_volume });
+
+                if new_volume <= 0.0 {
+                    marquee
+                        .imp()
+                        .volume_image
+                        .set_icon_name(Some("audio-volume-muted-symbolic"));
+                } else {
+                    marquee
+                        .imp()
+                        .volume_image
+                        .set_icon_name(Some("audio-volume-medium-symbolic"));
+                }
+            }
+        ));
 
         let tx5 = sender.clone();
         marquee.imp().shuffle_button.connect_toggled(move |button| {
@@ -212,21 +227,18 @@ impl Marquee {
             None => None,
         };
 
-        set_cover_art_on_stack(
-            &self.imp().album_cover_stack,
-            album,
-        );
-        self.imp().song_label.set_text(Some(song.song_name().as_str()));
+        set_cover_art_on_stack(&self.imp().album_cover_stack, album);
+        self.imp()
+            .song_label
+            .set_text(Some(song.song_name().as_str()));
         self.imp()
             .artist_label
             .set_text(Some(song.artist_name().as_str()));
 
-        self
-            .imp()
+        self.imp()
             .elapsed_label
             .set_text(format_time(0, false).as_str());
-        self
-            .imp()
+        self.imp()
             .remaining_label
             .set_label(format_time(song.duration(), true).as_str());
 

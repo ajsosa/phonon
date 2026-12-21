@@ -141,7 +141,7 @@ list.zebra-list row:active {
 }
 
 button.small,
-menubutton.small > button {
+menubutton.small>button {
   min-width: 24px;
   min-height: 24px;
 }

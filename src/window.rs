@@ -35,6 +35,7 @@ mod imp {
     use async_channel::Sender;
     use glib::subclass::{InitializingObject, object::ObjectImpl, types::ObjectSubclass};
     use gtk::TemplateChild;
+    use gtk::gio::Settings;
     use gtk::subclass::{prelude::ApplicationWindowImpl, widget::WidgetImpl, window::WindowImpl};
     use gtk::{
         glib,
@@ -77,6 +78,7 @@ mod imp {
         pub marquee_controller: OnceCell<Rc<MarqueeDock>>,
         pub songs: RefCell<Vec<SongObj>>,
         pub action_sender: RefCell<Option<Sender<MusicAction>>>,
+        pub settings: OnceCell<Settings>,
     }
 
     #[glib::object_subclass()]
@@ -120,6 +122,8 @@ impl Window {
             .build();
 
         let settings = Settings::new("io.binarysystem.phonon");
+        let music_dir = settings.string("music-dir");
+        let volume = settings.double("volume");
         settings
             .bind("width", &win, "default-width")
             .flags(SettingsBindFlags::DEFAULT)
@@ -148,7 +152,7 @@ impl Window {
             eprintln!("Failed to load app theme");
         }
 
-        let (action_sender, mut state_receiever) = MusicController::init_controller(&win, 100.0);
+        let (action_sender, mut state_receiever) = MusicController::init_controller(&win, volume);
 
         let tx = action_sender.clone();
         let rx = state_receiever.clone();
@@ -164,7 +168,7 @@ impl Window {
         let discography_view = DiscographyView::new(action_sender.clone());
         win.imp().main_toolbar.set_content(Some(&discography_view));
 
-        let marqueee = Marquee::new(action_sender.clone(), state_receiever.clone());
+        let marqueee = Marquee::new(action_sender.clone(), state_receiever.clone(), &settings);
         win.imp().overlay.add_overlay(&marqueee);
 
         let artist_sw = artist_list.scrolled_window();
@@ -227,17 +231,32 @@ impl Window {
                                 win.artist_clicked(artist);
                             }
                         }
-                        MusicStatus::Playing { song } => {
-                            if let Some(song) = song {
-                                win.set_gradient(song);
-                            }
+                        MusicStatus::Playing { song: Some(song) } => {
+                            win.set_gradient(song);
                         }
-                        MusicStatus::Stopped => {}
-                        MusicStatus::UpdatePosition { .. } => {}
+                        _ => {}
                     }
                 }
             }
         ));
+
+        win.imp()
+            .settings
+            .set(settings)
+            .expect("Failed to set gsettings on window");
+
+        let mut loading_queued = false;
+        if !music_dir.is_empty() {
+            let music_path = PathBuf::from(music_dir);
+            if music_path.exists() {
+                win.queue_load_music(music_path);
+                loading_queued = true;
+            }
+        }
+
+        if loading_queued {
+            win.imp().app_stack.set_visible_child_name(LOADING_PAGE);
+        }
 
         win
     }
@@ -283,7 +302,7 @@ impl Window {
     pub fn queue_load_music(&self, path: PathBuf) {
         let (sender, receiver) = async_channel::unbounded::<Option<MusicLibrary>>();
 
-        // let path_copy = path.clone();
+        let path_copy = path.clone();
         glib::spawn_future_local(clone!(
             #[weak(rename_to = win)]
             self,
@@ -362,6 +381,20 @@ impl Window {
                                 return;
                             }
 
+                            if let Some(settings) = win.imp().settings.get()
+                                && let Some(path) = path_copy.to_str()
+                            {
+                                match settings.set_string("music-dir", path) {
+                                    Ok(_) => {}
+                                    Err(e) => {
+                                        eprintln!(
+                                            "Failed to write g_settings property music-dir: {}",
+                                            e
+                                        );
+                                    }
+                                };
+                            }
+
                             match win.load_music_done() {
                                 Ok(_) => {}
                                 Err(e) => {
@@ -412,9 +445,13 @@ impl Window {
 
         artist_list.populate_list()?;
 
-        // TODO: Change this after gsettings implemented to remember song left off on
+        let song_index = match self.imp().settings.get() {
+            Some(settings) => settings.uint("current-song"),
+            None => 0,
+        };
+
         if let Some(sender) = self.imp().action_sender.borrow().as_ref()
-            && let Some(song) = self.imp().songs.borrow().first()
+            && let Some(song) = self.imp().songs.borrow().get(song_index as usize)
         {
             let _ = sender.try_send(MusicAction::SetSong { song: song.clone() });
         }
@@ -437,6 +474,10 @@ impl Window {
         if let Some(artist_list) = self.imp().artist_list.get() {
             artist_list.clear();
         }
+    }
+
+    pub fn set_app_title(&self, title: &str) {
+        self.set_title(Some(title));
     }
 }
 
