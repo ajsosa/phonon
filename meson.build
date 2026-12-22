@@ -2,7 +2,7 @@ project('Phonon', 'rust', version: '0.1.0', meson_version: '>= 1.12.1')
 
 gnome = import('gnome')
 
-dependency('gtk4', version: '>= 4.24.2')
+dependency('gtk4', version: '>= 4.24')
 dependency('libadwaita-1', version: '>= 1.10.0')
 dependency('gstreamer-1.0', version: '>= 1.20')
 dependency('gstreamer-audio-1.0', version: '>= 1.20')

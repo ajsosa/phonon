@@ -234,10 +234,9 @@ impl Window {
                 if let Some(widget) = gesture.widget()
                     && widget.contains(x, y)
                     && let Some(song) = win.imp().current_song.borrow().as_ref()
+                    && let Some(artist) = song.get_artist_obj()
                 {
-                    if let Some(artist) = song.get_artist_obj() {
-                        artist_list.seek_to_artist(artist.clone());
-                    }
+                    artist_list.seek_to_artist(artist.clone());
                 }
             }
         ));
