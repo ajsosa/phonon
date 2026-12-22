@@ -1,8 +1,11 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use adw::gdk::Display;
+use adw::prelude::AdwDialogExt;
 use color_thief::Color;
 use gio::glib::subclass::types::ObjectSubclassIsExt;
+use gtk::gdk;
 use gtk::gio::prelude::SettingsExt;
 use gtk::{
     gio::{self, Settings, SettingsBindFlags, SimpleAction},
@@ -11,6 +14,14 @@ use gtk::{
 };
 use std::thread;
 
+use crate::key_rebind::KeyRebind;
+use crate::models::{
+    GS_CURRENT_SONG, GS_DOCK_MARQUEE, GS_HEIGHT, GS_KEYBINDS, GS_MATCH_COVERS, GS_MUSIC_DIR,
+    GS_VOLUME, GS_WIDTH, KEYBIND_NEXT_ALBUM_KEY, KEYBIND_NEXT_SONG_KEY, KEYBIND_PLAY_KEY,
+    KEYBIND_PREV_ALBUM_KEY, KEYBIND_PREV_SONG_KEY, KEYBIND_SEEK_BACK_KEY, KEYBIND_SEEK_FORWARD_KEY,
+    PlayerControlAction, PlayerControlKeys,
+};
+use crate::utils::gdk_key_from_u32;
 use crate::{
     album::AlbumObj,
     artist::ArtistObj,
@@ -49,6 +60,7 @@ mod imp {
     use crate::artist_list::ArtistList;
     use crate::discography_view::DiscographyView;
     use crate::marquee_dock::MarqueeDock;
+    use crate::models::PlayerControlKeys;
     use crate::music_controller::MusicAction;
     use crate::song::SongObj;
 
@@ -82,6 +94,7 @@ mod imp {
         pub songs: RefCell<Vec<SongObj>>,
         pub action_sender: RefCell<Option<Sender<MusicAction>>>,
         pub settings: OnceCell<Settings>,
+        pub player_control_keys: RefCell<PlayerControlKeys>,
     }
 
     #[glib::object_subclass()]
@@ -125,18 +138,47 @@ impl Window {
             .build();
 
         let settings = Settings::new("io.binarysystem.phonon");
-        let music_dir = settings.string("music-dir");
-        let volume = settings.double("volume");
-        let match_covers = settings.boolean("match-covers");
-        let dock_marquee = settings.boolean("dock-marquee");
+        let music_dir = settings.string(GS_MUSIC_DIR);
+        let volume = settings.double(GS_VOLUME);
+        let match_covers = settings.boolean(GS_MATCH_COVERS);
+        let dock_marquee = settings.boolean(GS_DOCK_MARQUEE);
+
+        let keybind_variant = settings.value(GS_KEYBINDS);
+        if let Some(dict) = keybind_variant.get::<HashMap<String, u32>>() {
+            let keys: HashMap<String, u32>;
+
+            if dict.is_empty() {
+                keys = get_default_bindings();
+
+                let new_variant = keys.to_variant();
+                match settings.set(GS_KEYBINDS, &new_variant) {
+                    Ok(_) => {}
+                    Err(e) => eprintln!("Failed to set initial keybindings: {}", e),
+                }
+            } else {
+                keys = dict.clone();
+            }
+
+            let keybinds = PlayerControlKeys {
+                play: gdk_key_from_u32(keys.get(KEYBIND_PLAY_KEY)),
+                next_song: gdk_key_from_u32(keys.get(KEYBIND_NEXT_SONG_KEY)),
+                prev_song: gdk_key_from_u32(keys.get(KEYBIND_PREV_SONG_KEY)),
+                next_album: gdk_key_from_u32(keys.get(KEYBIND_NEXT_ALBUM_KEY)),
+                prev_album: gdk_key_from_u32(keys.get(KEYBIND_PREV_ALBUM_KEY)),
+                seek_forwards: gdk_key_from_u32(keys.get(KEYBIND_SEEK_FORWARD_KEY)),
+                seek_backward: gdk_key_from_u32(keys.get(KEYBIND_SEEK_BACK_KEY)),
+            };
+
+            win.imp().player_control_keys.replace(keybinds);
+        }
 
         settings
-            .bind("width", &win, "default-width")
+            .bind(GS_WIDTH, &win, "default-width")
             .flags(SettingsBindFlags::DEFAULT)
             .build();
 
         settings
-            .bind("height", &win, "default-height")
+            .bind(GS_HEIGHT, &win, "default-height")
             .flags(SettingsBindFlags::DEFAULT)
             .build();
 
@@ -213,8 +255,8 @@ impl Window {
 
             // React to writes of the dock-marquee key (e.g. the marquee
             // menu toggle) by switching modes live, animated.
-            settings.connect_changed(Some("dock-marquee"), move |settings, _| {
-                let mode = if settings.boolean("dock-marquee") {
+            settings.connect_changed(Some(GS_DOCK_MARQUEE), move |settings, _| {
+                let mode = if settings.boolean(GS_DOCK_MARQUEE) {
                     DockMode::Permanent
                 } else {
                     DockMode::Float
@@ -282,6 +324,10 @@ impl Window {
         connect_dock_action(&win, &dock_action);
         win.add_action(&dock_action);
 
+        let rebind_action = gio::SimpleAction::new("rebind", None);
+        connect_rebind_action(&win, &rebind_action);
+        win.add_action(&rebind_action);
+
         let open_folder_action = gio::SimpleAction::new("open-folder", None);
         open_folder_action.connect_activate(clone!(
             #[weak]
@@ -291,6 +337,24 @@ impl Window {
             }
         ));
         win.add_action(&open_folder_action);
+
+        let key_controller = gtk::EventControllerKey::new();
+        key_controller.set_propagation_phase(gtk::PropagationPhase::Capture);
+        key_controller.connect_key_pressed({
+            let tx = action_sender.clone();
+            let win_copy = win.clone();
+            move |_, k, _, _| {
+                let keys = &win_copy.imp().player_control_keys.borrow();
+
+                if let Some(action) = keys.match_get_action(k) {
+                    let _ = tx.try_send(action);
+                    return glib::Propagation::Stop;
+                }
+
+                glib::Propagation::Proceed
+            }
+        });
+        win.add_controller(key_controller);
 
         let mut loading_queued = false;
         if !music_dir.is_empty() {
@@ -403,10 +467,11 @@ impl Window {
                                         }
                                     };
 
-                                    for song in songs.iter() {
-                                        let song_obj = SongObj::from_model(song);
+                                    for (index, song) in (0_u32..).zip(songs.iter()) {
+                                        let mut song_obj = SongObj::from_model(song);
                                         song_obj.set_artist_obj(artist_obj.clone());
                                         song_obj.set_album_obj(album_obj.clone());
+                                        song_obj.set_album_song_index(index);
                                         album_obj.add_song(song_obj.clone());
                                         song_objs.push(song_obj);
                                     }
@@ -431,7 +496,7 @@ impl Window {
                             if let Some(settings) = win.imp().settings.get()
                                 && let Some(path) = path_copy.to_str()
                             {
-                                match settings.set_string("music-dir", path) {
+                                match settings.set_string(GS_MUSIC_DIR, path) {
                                     Ok(_) => {}
                                     Err(e) => {
                                         eprintln!(
@@ -497,7 +562,7 @@ impl Window {
         artist_list.populate_list()?;
 
         let song_index = match self.imp().settings.get() {
-            Some(settings) => settings.uint("current-song"),
+            Some(settings) => settings.uint(GS_CURRENT_SONG),
             None => 0,
         };
 
@@ -587,6 +652,26 @@ fn process_bool_action(action: &SimpleAction, value: Option<&Variant>, default_v
     }
 }
 
+fn connect_rebind_action(win: &Window, action: &SimpleAction) {
+    let win_clone = win.clone();
+    action.connect_activate(clone!(
+        #[weak]
+        win,
+        #[weak]
+        win_clone,
+        move |_, _| {
+            let win_clone2 = win_clone.clone();
+            let rebind = KeyRebind::new();
+
+            rebind.init_buttons(&win, move |action_name, keyval| {
+                on_rebind(&win_clone, action_name, keyval);
+            });
+            rebind.init_reset_button(move || on_rebind_default(&win_clone2));
+            rebind.present(Some(&win));
+        }
+    ));
+}
+
 fn connect_dock_action(win: &Window, action: &SimpleAction) {
     action.connect_change_state(clone!(
         #[weak]
@@ -594,7 +679,7 @@ fn connect_dock_action(win: &Window, action: &SimpleAction) {
         move |action, value| {
             let is_active = process_bool_action(action, value, false);
             if let Some(settings) = win.imp().settings.get() {
-                let _ = settings.set_boolean("dock-marquee", is_active);
+                let _ = settings.set_boolean(GS_DOCK_MARQUEE, is_active);
             }
         }
     ));
@@ -614,7 +699,7 @@ fn connect_cover_action(win: &Window, action: &SimpleAction) {
             }
 
             if let Some(settings) = win.imp().settings.get() {
-                match settings.set_boolean("match-covers", is_active) {
+                match settings.set_boolean(GS_MATCH_COVERS, is_active) {
                     Ok(_) => {}
                     Err(e) => {
                         eprintln!("Failed to set cover state: {}", e);
@@ -623,6 +708,112 @@ fn connect_cover_action(win: &Window, action: &SimpleAction) {
             }
         }
     ));
+}
+
+fn on_rebind_default(win: &Window) -> PlayerControlKeys {
+    let control_actions = PlayerControlKeys::default();
+    win.imp()
+        .player_control_keys
+        .replace(control_actions.clone());
+    let binds = get_default_bindings();
+
+    if let Some(settings) = &win.imp().settings.get() {
+        match settings.set(GS_KEYBINDS, binds.to_variant()) {
+            Ok(_) => (),
+            Err(e) => eprintln!("Failed to save reset bindings: {}", e),
+        }
+    }
+
+    control_actions
+}
+
+fn on_rebind(win: &Window, action_name: PlayerControlAction, keyval: gdk::Key) {
+    let mut keys = win.imp().player_control_keys.borrow_mut();
+    let settings = win.imp().settings.get();
+    let mut map = match settings {
+        Some(s) => s.value("keybindings").get::<HashMap<String, u32>>(),
+        None => None,
+    };
+
+    match action_name {
+        PlayerControlAction::Play => {
+            keys.play = keyval;
+            if let Some(ref mut m) = map {
+                insert_keybinds(m, keyval, KEYBIND_PLAY_KEY);
+            }
+        }
+        PlayerControlAction::SeekForwards => {
+            keys.seek_forwards = keyval;
+            if let Some(ref mut m) = map {
+                insert_keybinds(m, keyval, KEYBIND_SEEK_FORWARD_KEY);
+            }
+        }
+        PlayerControlAction::SeekBackwards => {
+            keys.seek_backward = keyval;
+            if let Some(ref mut m) = map {
+                insert_keybinds(m, keyval, KEYBIND_SEEK_BACK_KEY);
+            }
+        }
+        PlayerControlAction::NextSong => {
+            keys.next_song = keyval;
+            if let Some(ref mut m) = map {
+                insert_keybinds(m, keyval, KEYBIND_NEXT_SONG_KEY);
+            }
+        }
+        PlayerControlAction::PreviousSong => {
+            keys.prev_song = keyval;
+            if let Some(ref mut m) = map {
+                insert_keybinds(m, keyval, KEYBIND_PREV_SONG_KEY);
+            }
+        }
+        PlayerControlAction::NextAlbum => {
+            keys.next_album = keyval;
+            if let Some(ref mut m) = map {
+                insert_keybinds(m, keyval, KEYBIND_NEXT_ALBUM_KEY);
+            }
+        }
+        PlayerControlAction::PreviousAlbum => {
+            keys.prev_album = keyval;
+            if let Some(ref mut m) = map {
+                insert_keybinds(m, keyval, KEYBIND_PREV_ALBUM_KEY);
+            }
+        }
+    }
+
+    if let Some(m) = map {
+        let var = m.to_variant();
+        // If we have map then we have settings
+        #[allow(clippy::expect_used)]
+        match settings.expect("Impossible").set_value(GS_KEYBINDS, &var) {
+            Ok(_) => {}
+            Err(e) => eprintln!("Failed to save key bindings: {}", e),
+        }
+    }
+}
+
+pub fn get_default_bindings() -> HashMap<String, u32> {
+    let mut map = HashMap::new();
+
+    insert_keybinds(&mut map, gdk::Key::space, KEYBIND_PLAY_KEY);
+    insert_keybinds(&mut map, gdk::Key::Right, KEYBIND_NEXT_SONG_KEY);
+    insert_keybinds(&mut map, gdk::Key::Left, KEYBIND_PREV_SONG_KEY);
+    insert_keybinds(&mut map, gdk::Key::Up, KEYBIND_PREV_ALBUM_KEY);
+    insert_keybinds(&mut map, gdk::Key::Down, KEYBIND_NEXT_ALBUM_KEY);
+    insert_keybinds(&mut map, gdk::Key::Page_Up, KEYBIND_SEEK_BACK_KEY);
+    insert_keybinds(&mut map, gdk::Key::Page_Down, KEYBIND_SEEK_FORWARD_KEY);
+
+    map
+}
+
+pub fn insert_keybinds(dict: &mut HashMap<String, u32>, key: gdk::Key, dict_key: &str) {
+    match key.to_value().get::<u32>() {
+        Ok(v) => {
+            dict.insert(dict_key.to_string(), v);
+        }
+        Err(e) => {
+            eprintln!("Failed to get default keybind keycode: {}", e);
+        }
+    }
 }
 
 fn get_new_style(color1: &str, color2: &str, color3: &str) -> String {

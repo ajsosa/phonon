@@ -370,7 +370,8 @@ impl MarqueeDock {
         );
         let (fs, fe, fb) = self.float_margins.get();
         self.m_from.set(cur);
-        self.m_to.set(if to > from { (0, 0, 0) } else { (fs, fe, fb) });
+        self.m_to
+            .set(if to > from { (0, 0, 0) } else { (fs, fe, fb) });
 
         let Some(me) = self.this.borrow().clone() else {
             return;
@@ -415,7 +416,6 @@ impl MarqueeDock {
                 self.state.set(State::Docked);
             }
             State::Undocking => {
-
                 let (fs, fe, fb) = self.float_margins.get();
                 self.marquee.set_margin_start(fs);
                 self.marquee.set_margin_end(fe);

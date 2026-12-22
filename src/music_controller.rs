@@ -6,13 +6,16 @@ use gtk::{
 };
 use std::{
     cell::{Cell, RefCell},
+    cmp::Ordering,
+    ops::{Add, Sub},
     rc::Rc,
     time::Duration,
 };
 
-use crate::{song::SongObj, window::Window};
+use crate::{models::GS_CURRENT_SONG, song::SongObj, window::Window};
 
 const VOLUME_FADE_INTERVAL_MS: u64 = 20;
+const SKIP_TIME_SECONDS: u64 = 5;
 
 enum ControlEvent {
     Action(MusicAction),
@@ -31,7 +34,11 @@ pub enum MusicAction {
     Stop,
     Pause,
     Next,
+    NextAlbum,
+    PreviousAlbum,
     Previous,
+    SeekForward,
+    SeekBackward,
     Volume { val: f64 },
     Shuffle { val: bool },
     Seek { position: f64 },
@@ -350,6 +357,79 @@ impl MusicController {
                     }
                 }
             }
+            MusicAction::NextAlbum => {
+                if let Some(song) = self.current_song.as_ref()
+                    && let Some(album) = song.get_album_obj()
+                {
+                    let index = song.index() + album.song_count() - song.album_song_index();
+
+                    if index as usize == win.imp().songs.borrow().len() - 1 {
+                        return;
+                    }
+
+                    let song_guard = win.imp().songs.borrow();
+                    let new_song = song_guard.get(index as usize);
+
+                    if let Some(new_song) = new_song {
+                        let _ = self.action_sender.try_send(MusicAction::Play {
+                            song: Some(new_song.clone()),
+                        });
+                    }
+                }
+            }
+            MusicAction::PreviousAlbum => {
+                if let Some(song) = self.current_song.as_ref()
+                    && let Some(album) = song.get_album_obj()
+                {
+                    if song.index() < album.song_count() {
+                        return;
+                    }
+
+                    let index = song.index() - album.song_count();
+
+                    let song_guard = win.imp().songs.borrow();
+                    let new_song = song_guard.get(index as usize);
+
+                    if let Some(new_song) = new_song {
+                        let _ = self.action_sender.try_send(MusicAction::Play {
+                            song: Some(new_song.clone()),
+                        });
+                    }
+                }
+            }
+            MusicAction::SeekForward => {
+                if let Some(position) = self.gst_player.position() {
+                    if let Some(song) = self.current_song.as_ref() {
+                        let new_pos = position.add(ClockTime::from_seconds(SKIP_TIME_SECONDS));
+                        let song_length = ClockTime::from_seconds(song.duration());
+
+                        if song_length.cmp(&new_pos) != Ordering::Less {
+                            self.gst_player.seek(new_pos);
+                            if !self.is_playing.get() {
+                                self.play();
+                                let _ = sender.try_broadcast(MusicStatus::Playing { song: None });
+                            }
+                        }
+                    }
+                } else {
+                    println!("Failed to get gstreamer player position");
+                }
+            }
+            MusicAction::SeekBackward => {
+                if let Some(position) = self.gst_player.position() {
+                    let seconds = ClockTime::from_seconds(SKIP_TIME_SECONDS);
+                    if position.cmp(&seconds) != Ordering::Less {
+                        let new_position = position.sub(seconds);
+                        self.gst_player.seek(new_position);
+                        if !self.is_playing.get() {
+                            self.play();
+                            let _ = sender.try_broadcast(MusicStatus::Playing { song: None });
+                        }
+                    }
+                } else {
+                    println!("Failed to get gstreamer player position");
+                }
+            }
             MusicAction::Volume { val } => {
                 self.volume = val;
                 let engine = self.fade_engine.borrow();
@@ -387,7 +467,7 @@ impl MusicController {
 
 fn set_settings_current_song(win: &Window, song: SongObj) {
     if let Some(settings) = win.imp().settings.get() {
-        match settings.set_uint("current-song", song.index()) {
+        match settings.set_uint(GS_CURRENT_SONG, song.index()) {
             Ok(_) => (),
             Err(e) => {
                 eprintln!("Failed to write current song to gsettings: {}", e);

@@ -5,6 +5,7 @@ use gtk::{
 };
 
 use crate::{
+    models::GS_VOLUME,
     music_controller::{MusicAction, MusicStatus},
     song::SongObj,
     utils::{format_time, set_cover_art_on_stack},
@@ -109,7 +110,7 @@ impl Marquee {
         let marquee = glib::Object::builder::<Marquee>().build();
 
         settings
-            .bind("volume", &*marquee.imp().volume_adj, "value")
+            .bind(GS_VOLUME, &*marquee.imp().volume_adj, "value")
             .flags(SettingsBindFlags::DEFAULT)
             .build();
 

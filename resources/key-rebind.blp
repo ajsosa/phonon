@@ -1,0 +1,80 @@
+using Gtk 4.0;
+using Adw 1;
+
+template $KeyRebind: Adw.Dialog {
+  content-width: 400;
+
+  Adw.ToolbarView {
+    [top]
+    Adw.HeaderBar {
+      Button reset_button {
+        label: _("Reset");
+      }
+    }
+
+    content: Box {
+      orientation: vertical;
+      hexpand: true;
+      vexpand: true;
+      margin-start: 18;
+      margin-end: 18;
+      margin-top: 18;
+      margin-bottom: 18;
+
+      Adw.Clamp {
+        valign: fill;
+        maximum-size: 600;
+        tightening-threshold: 400;
+        unit: sp;
+
+        child: Box {
+          orientation: vertical;
+          spacing: 12;
+
+          Image {
+            icon-name: "org.gnome.Settings-keyboard-symbolic";
+            pixel-size: 48;
+
+            accessibility {
+              label: "Keyboard symbolic icon";
+            }
+          }
+
+          Label {
+            label: _("Playback Controls");
+            justify: center;
+
+            styles [
+              "title-1",
+            ]
+          }
+        };
+      }
+
+      Adw.Clamp {
+        orientation: horizontal;
+        margin-top: 40;
+        valign: fill;
+        halign: fill;
+        maximum-size: 400;
+        tightening-threshold: 300;
+        unit: sp;
+
+        Adw.PreferencesGroup {
+          valign: fill;
+          halign: fill;
+
+          ListBox actions_list {
+            activate-on-single-click: true;
+            valign: fill;
+            halign: fill;
+
+            styles [
+              "boxed-list",
+            ]
+          }
+        }
+      }
+    };
+  }
+}

@@ -3,6 +3,7 @@ mod album_item;
 mod artist;
 mod artist_list;
 mod discography_view;
+mod key_rebind;
 mod marquee;
 mod marquee_dock;
 mod models;

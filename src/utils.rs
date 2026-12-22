@@ -1,8 +1,9 @@
-use gtk::glib;
 use gtk::glib::object::Cast;
 use gtk::glib::subclass::types::ObjectSubclassIsExt;
+use gtk::glib::translate::FromGlib;
 use gtk::glib::value::{ValueTypeMismatchError, ValueTypeMismatchOrNoneError};
 use gtk::prelude::WidgetExt;
+use gtk::{gdk, glib};
 use std::cmp::max;
 use std::time::{Duration, Instant};
 use std::{cell::RefCell, rc::Rc};
@@ -105,4 +106,12 @@ pub fn format_time(t: u64, negative: bool) -> String {
 
 pub fn format_time_to_mins(t: u64) -> String {
     format!("{} mins", t / 60)
+}
+
+pub fn gdk_key_from_u32(raw_keyval: Option<&u32>) -> gdk::Key {
+    match raw_keyval {
+        // Forgive me for I have sinned
+        Some(r) => unsafe { gdk::Key::from_glib(*r) },
+        None => gdk::Key::VoidSymbol,
+    }
 }
