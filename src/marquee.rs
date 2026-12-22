@@ -68,6 +68,8 @@ mod imp {
         pub volume_image: TemplateChild<gtk::Image>,
         #[template_child]
         pub menu_button: TemplateChild<gtk::MenuButton>,
+        #[template_child]
+        pub currently_playing_box: TemplateChild<gtk::Box>,
         pub waveform: RefCell<Option<WaveForm>>,
     }
 
@@ -220,6 +222,11 @@ impl Marquee {
                 }
             }
         ));
+
+        marquee
+            .imp()
+            .currently_playing_box
+            .add_css_class("clickable-box");
 
         let menu = gio::Menu::new();
         marquee.imp().menu_button.set_menu_model(Some(&menu));

@@ -82,32 +82,47 @@ template $Marquee: Box {
 
         Box {
           orientation: vertical;
-          valign: center;
+          valign: fill;
           halign: start;
-          margin-start: 10;
 
-          Inscription song_label {
-            halign: start;
-            text: _("");
-            nat-chars: 100;
-            min-chars: 5;
-            text-overflow: ellipsize_end;
+          Box currently_playing_box {
+            orientation: vertical;
+            valign: fill;
+            vexpand: true;
+            margin-start: 5;
 
-            styles [
-              "heading",
-            ]
-          }
+            Box {
+              orientation: vertical;
+              valign: center;
+              vexpand: true;
+              margin-start: 5;
 
-          Inscription artist_label {
-            halign: start;
-            text: _("");
-            nat-chars: 100;
-            min-chars: 5;
-            text-overflow: ellipsize_end;
+              Inscription song_label {
+                halign: start;
+                valign: center;
+                text: _("");
+                nat-chars: 100;
+                min-chars: 5;
+                text-overflow: ellipsize_end;
 
-            styles [
-              "dim-label",
-            ]
+                styles [
+                  "heading",
+                ]
+              }
+
+              Inscription artist_label {
+                halign: start;
+                valign: center;
+                text: _("");
+                nat-chars: 100;
+                min-chars: 5;
+                text-overflow: ellipsize_end;
+
+                styles [
+                  "dim-label",
+                ]
+              }
+            }
           }
         }
       }

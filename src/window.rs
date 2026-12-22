@@ -95,6 +95,7 @@ mod imp {
         pub action_sender: RefCell<Option<Sender<MusicAction>>>,
         pub settings: OnceCell<Settings>,
         pub player_control_keys: RefCell<PlayerControlKeys>,
+        pub current_song: RefCell<Option<SongObj>>,
     }
 
     #[glib::object_subclass()]
@@ -223,6 +224,25 @@ impl Window {
         let marquee = Marquee::new(action_sender.clone(), state_receiever.clone(), &settings);
         win.imp().overlay.add_overlay(&marquee);
 
+        let gesture = gtk::GestureClick::new();
+        gesture.connect_released(clone!(
+            #[weak]
+            win,
+            #[weak]
+            artist_list,
+            move |gesture, _, x, y| {
+                if let Some(widget) = gesture.widget()
+                    && widget.contains(x, y)
+                    && let Some(song) = win.imp().current_song.borrow().as_ref()
+                {
+                    if let Some(artist) = song.get_artist_obj() {
+                        artist_list.seek_to_artist(artist.clone());
+                    }
+                }
+            }
+        ));
+        marquee.imp().currently_playing_box.add_controller(gesture);
+
         let artist_sw = artist_list.scrolled_window();
         let disc_sw = discography_view.scrolled_window();
         let artist_adj = artist_sw.as_ref().map(|s| s.inner().vadjustment());
@@ -295,12 +315,14 @@ impl Window {
                     match msg {
                         MusicStatus::SongSet { song } => {
                             win.set_gradient(song.clone());
+                            win.imp().current_song.replace(Some(song.clone()));
 
                             if let Some(artist) = song.get_artist_obj() {
                                 win.artist_clicked(artist);
                             }
                         }
                         MusicStatus::Playing { song: Some(song) } => {
+                            win.imp().current_song.replace(Some(song.clone()));
                             win.set_gradient(song);
                         }
                         _ => {}
@@ -559,23 +581,27 @@ impl Window {
             }
         };
 
-        artist_list.populate_list()?;
-
         let song_index = match self.imp().settings.get() {
             Some(settings) => settings.uint(GS_CURRENT_SONG),
             None => 0,
         };
+
+        let mut current_artist: Option<ArtistObj> = None;
 
         if let Some(sender) = self.imp().action_sender.borrow().as_ref() {
             if !is_from_dialog
                 && (song_index as usize) < self.imp().songs.borrow().len() - 1
                 && let Some(song) = self.imp().songs.borrow().get(song_index as usize)
             {
+                current_artist = song.get_artist_obj();
                 let _ = sender.try_send(MusicAction::SetSong { song: song.clone() });
             } else if let Some(song) = self.imp().songs.borrow().first() {
                 let _ = sender.try_send(MusicAction::SetSong { song: song.clone() });
+                current_artist = song.get_artist_obj();
             }
         }
+
+        artist_list.populate_list(current_artist)?;
 
         self.imp().app_stack.set_visible_child_name("main");
         Ok(())

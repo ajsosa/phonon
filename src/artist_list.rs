@@ -176,7 +176,7 @@ impl ArtistList {
         artist_list
     }
 
-    pub fn populate_list(&self) -> Result<(), MusicLoadError> {
+    pub fn populate_list(&self, current_artist: Option<ArtistObj>) -> Result<(), MusicLoadError> {
         let artists = self.imp().artist_objects.borrow().clone();
 
         let store = match self.imp().artist_store.get() {
@@ -194,6 +194,13 @@ impl ArtistList {
 
         for artist in artists.iter() {
             list_store.append(artist);
+        }
+
+        if let Some(scroll) = self.imp().artist_scrolled_window.borrow().as_ref()
+            && let Some(list_box) = self.imp().artist_list_box.borrow().as_ref()
+            && let Some(artist) = current_artist
+        {
+            scroll.scroll_row_to_visible(list_box, artist.index() as i32, false);
         }
 
         Ok(())
@@ -222,6 +229,14 @@ impl ArtistList {
 
     pub fn scrolled_window(&self) -> Option<SmoothScrolledWindow> {
         self.imp().artist_scrolled_window.borrow().clone()
+    }
+
+    pub fn seek_to_artist(&self, artist: ArtistObj) {
+        if let Some(scroll) = self.scrolled_window()
+            && let Some(list_box) = self.imp().artist_list_box.borrow().as_ref()
+        {
+            scroll.scroll_row_to_visible(list_box, artist.index() as i32, true);
+        }
     }
 }
 
