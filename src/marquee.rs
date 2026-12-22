@@ -1,5 +1,5 @@
 use gtk::{
-    gio::{Settings, SettingsBindFlags, prelude::SettingsExtManual},
+    gio::{self, Settings, SettingsBindFlags, prelude::SettingsExtManual},
     glib::{self, clone, object::ObjectExt, subclass::types::ObjectSubclassIsExt},
     prelude::{AdjustmentExt, BoxExt, ButtonExt, ToggleButtonExt, WidgetExt},
 };
@@ -65,6 +65,8 @@ mod imp {
         pub remaining_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub volume_image: TemplateChild<gtk::Image>,
+        #[template_child]
+        pub menu_button: TemplateChild<gtk::MenuButton>,
         pub waveform: RefCell<Option<WaveForm>>,
     }
 
@@ -218,14 +220,27 @@ impl Marquee {
             }
         ));
 
+        let menu = gio::Menu::new();
+        marquee.imp().menu_button.set_menu_model(Some(&menu));
+        marquee.imp().menu_button.set_direction(gtk::ArrowType::Up);
+
+        let open_dir_menu_items =
+            gio::MenuItem::new(Some("Open new directory"), Some("win.open-folder"));
+        menu.insert_item(0, &open_dir_menu_items);
+        let match_cover_menu_item =
+            gio::MenuItem::new(Some("Match album covers"), Some("win.cover"));
+        menu.insert_item(1, &match_cover_menu_item);
+        let rebind_keys_menu_item =
+            gio::MenuItem::new(Some("Rebind playback controls"), Some("win.rebind"));
+        menu.insert_item(2, &rebind_keys_menu_item);
+        let docker_marquee = gio::MenuItem::new(Some("Permanently dock marquee"), Some("win.dock"));
+        menu.insert_item(3, &docker_marquee);
+
         marquee
     }
 
     fn update_marquee(&self, song: SongObj) {
-        let album = match song.imp().album_obj.borrow().as_ref() {
-            Some(a) => Some(a.clone()),
-            None => None,
-        };
+        let album = song.imp().album_obj.borrow().as_ref().map(|a| a.clone());
 
         set_cover_art_on_stack(&self.imp().album_cover_stack, album);
         self.imp()

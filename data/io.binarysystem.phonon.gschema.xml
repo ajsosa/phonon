@@ -2,27 +2,30 @@
 <schemalist>
   <schema id="io.binarysystem.phonon" path="/io/binarysystem/phonon/">
     <key name="current-song" type="u">
-        <default>0</default>
+      <default>0</default>
     </key>
     <key name="width" type="i">
-        <default>1080</default>
+      <default>1080</default>
     </key>
     <key name="height" type="i">
-        <default>760</default>
+      <default>760</default>
     </key>
     <key name="music-dir" type="s">
-        <default>""</default>
+      <default>""</default>
     </key>
     <key name="match-covers" type="b">
-        <default>true</default>
+      <default>true</default>
     </key>
     <key name="volume" type="d">
-        <default>100.0</default>
+      <default>100.0</default>
     </key>
     <key name="keybindings" type="a{su}">
-        <default>{}</default>
-        <summary>Single-key bindings</summary>
-        <description>Map of action names to GTK key values (u32). Use 0 to clear/unbind.</description>
+      <default>{}</default>
+      <summary>Single-key bindings</summary>
+      <description>Map of action names to GTK key values (u32). Use 0 to clear/unbind.</description>
+    </key>
+    <key name="dock-marquee" type="b">
+      <default>false</default> 
     </key>
   </schema>
 </schemalist>

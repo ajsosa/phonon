@@ -4,8 +4,8 @@ use adw::gdk::Display;
 use color_thief::Color;
 use gio::glib::subclass::types::ObjectSubclassIsExt;
 use gtk::{
-    gio::{self, Settings, SettingsBindFlags},
-    glib::{self, clone},
+    gio::{self, Settings, SettingsBindFlags, SimpleAction},
+    glib::{self, Variant, clone},
     prelude::*,
 };
 use std::thread;
@@ -72,6 +72,8 @@ mod imp {
         pub main_subtitle: TemplateChild<gtk::Label>,
         #[template_child]
         pub marquee_dock: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub main_box: TemplateChild<adw::Bin>,
         pub provider: gtk::CssProvider,
         pub artist_list: OnceCell<ArtistList>,
         pub disc_view: OnceCell<DiscographyView>,
@@ -124,6 +126,8 @@ impl Window {
         let settings = Settings::new("io.binarysystem.phonon");
         let music_dir = settings.string("music-dir");
         let volume = settings.double("volume");
+        let match_covers = settings.boolean("match-covers");
+
         settings
             .bind("width", &win, "default-width")
             .flags(SettingsBindFlags::DEFAULT)
@@ -137,6 +141,10 @@ impl Window {
         win.imp()
             .provider
             .load_from_string(include_str!("../resources/style.css"));
+
+        if match_covers {
+            win.imp().main_box.add_css_class("mesh-banner");
+        }
 
         let mut get_display_failed: bool = false;
         if let Some(display) = Display::default() {
@@ -245,11 +253,25 @@ impl Window {
             .set(settings)
             .expect("Failed to set gsettings on window");
 
+        let cover_action =
+            gio::SimpleAction::new_stateful("cover", None, &Variant::from(match_covers));
+        connect_cover_action(&win, &cover_action);
+        win.add_action(&cover_action);
+        let open_folder_action = gio::SimpleAction::new("open-folder", None);
+        open_folder_action.connect_activate(clone!(
+            #[weak]
+            win,
+            move |_, _| {
+                select_folder(win);
+            }
+        ));
+        win.add_action(&open_folder_action);
+
         let mut loading_queued = false;
         if !music_dir.is_empty() {
             let music_path = PathBuf::from(music_dir);
             if music_path.exists() {
-                win.queue_load_music(music_path);
+                win.queue_load_music(music_path, false);
                 loading_queued = true;
             }
         }
@@ -299,7 +321,7 @@ impl Window {
         }
     }
 
-    pub fn queue_load_music(&self, path: PathBuf) {
+    pub fn queue_load_music(&self, path: PathBuf, is_from_dialog: bool) {
         let (sender, receiver) = async_channel::unbounded::<Option<MusicLibrary>>();
 
         let path_copy = path.clone();
@@ -395,7 +417,7 @@ impl Window {
                                 };
                             }
 
-                            match win.load_music_done() {
+                            match win.load_music_done(is_from_dialog) {
                                 Ok(_) => {}
                                 Err(e) => {
                                     match e {
@@ -434,7 +456,11 @@ impl Window {
         });
     }
 
-    fn load_music_done(&self) -> Result<(), MusicLoadError> {
+    fn load_music_done(&self, is_from_dialog: bool) -> Result<(), MusicLoadError> {
+        if self.imp().songs.borrow().is_empty() {
+            return Err(MusicLoadError::NoSongsFound);
+        }
+
         let artist_list_bind = self.imp().artist_list.get();
         let artist_list = match artist_list_bind.as_ref() {
             Some(a) => a,
@@ -450,10 +476,15 @@ impl Window {
             None => 0,
         };
 
-        if let Some(sender) = self.imp().action_sender.borrow().as_ref()
-            && let Some(song) = self.imp().songs.borrow().get(song_index as usize)
-        {
-            let _ = sender.try_send(MusicAction::SetSong { song: song.clone() });
+        if let Some(sender) = self.imp().action_sender.borrow().as_ref() {
+            if !is_from_dialog
+                && (song_index as usize) < self.imp().songs.borrow().len() - 1
+                && let Some(song) = self.imp().songs.borrow().get(song_index as usize)
+            {
+                let _ = sender.try_send(MusicAction::SetSong { song: song.clone() });
+            } else if let Some(song) = self.imp().songs.borrow().first() {
+                let _ = sender.try_send(MusicAction::SetSong { song: song.clone() });
+            }
         }
 
         self.imp().app_stack.set_visible_child_name("main");
@@ -500,7 +531,7 @@ fn select_folder(win: Window) {
                         if let Some(path) = d.path() {
                             win.imp().app_stack.set_visible_child_name(LOADING_PAGE);
                             win.teardown();
-                            win.queue_load_music(path);
+                            win.queue_load_music(path, true);
                         } else {
                             win.imp().app_stack.set_visible_child_name(WELCOME_PAGE);
                             eprint!("Failed to unwrap directory path");
@@ -511,6 +542,46 @@ fn select_folder(win: Window) {
             }
         ),
     );
+}
+
+fn connect_cover_action(win: &Window, action: &SimpleAction) {
+    action.connect_change_state(clone!(
+        #[weak]
+        win,
+        move |action, value| {
+            let is_active = match value {
+                Some(v) => {
+                    action.set_state(v);
+                    match v.get::<bool>() {
+                        Some(v) => v,
+                        None => {
+                            eprintln!("Failed to read cover theme value from gsettings");
+                            true
+                        }
+                    }
+                }
+                None => {
+                    eprintln!("Failed to read cover theme value from gsettings");
+                    true
+                }
+            };
+
+            if is_active {
+                win.imp().main_box.add_css_class("mesh-banner");
+            } else {
+                win.imp().main_box.remove_css_class("mesh-banner");
+            }
+
+            if let Some(settings) = win.imp().settings.get() {
+                match settings.set_boolean("match-covers", is_active) {
+                    Ok(_) => {}
+                    Err(e) => {
+                        eprintln!("Failed to set cover state: {}", e);
+                    }
+                }
+            }
+        }
+    ));
 }
 
 fn get_new_style(color1: &str, color2: &str, color3: &str) -> String {

@@ -272,6 +272,7 @@ impl MusicController {
                 win.set_app_title(
                     format!("{} - {}", song.artist_name(), song.song_name()).as_str(),
                 );
+                set_settings_current_song(win, song.clone());
                 let _ = sender.try_broadcast(MusicStatus::SongSet { song });
             }
             MusicAction::TogglePlay => {
@@ -291,14 +292,7 @@ impl MusicController {
                     );
                     self.set_new_song(&song);
                     song_clone = Some(song.clone());
-                    if let Some(settings) = win.imp().settings.get() {
-                        match settings.set_uint("current-song", song.index()) {
-                            Ok(_) => (),
-                            Err(e) => {
-                                eprintln!("Failed to write current song to gsettings: {}", e);
-                            }
-                        }
-                    }
+                    set_settings_current_song(win, song);
                 }
                 let _ = sender.try_broadcast(MusicStatus::Playing { song: song_clone });
                 self.play();
@@ -386,6 +380,17 @@ impl MusicController {
             }
             GstEvent::SongEnded => {
                 let _ = self.action_sender.try_send(MusicAction::Next);
+            }
+        }
+    }
+}
+
+fn set_settings_current_song(win: &Window, song: SongObj) {
+    if let Some(settings) = win.imp().settings.get() {
+        match settings.set_uint("current-song", song.index()) {
+            Ok(_) => (),
+            Err(e) => {
+                eprintln!("Failed to write current song to gsettings: {}", e);
             }
         }
     }
