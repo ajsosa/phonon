@@ -230,11 +230,11 @@ impl Marquee {
         let match_cover_menu_item =
             gio::MenuItem::new(Some("Match album covers"), Some("win.cover"));
         menu.insert_item(1, &match_cover_menu_item);
+        let docker_marquee = gio::MenuItem::new(Some("Dock marquee"), Some("win.dock"));
+        menu.insert_item(2, &docker_marquee);
         let rebind_keys_menu_item =
             gio::MenuItem::new(Some("Rebind playback controls"), Some("win.rebind"));
-        menu.insert_item(2, &rebind_keys_menu_item);
-        let docker_marquee = gio::MenuItem::new(Some("Permanently dock marquee"), Some("win.dock"));
-        menu.insert_item(3, &docker_marquee);
+        menu.insert_item(3, &rebind_keys_menu_item);
 
         marquee
     }

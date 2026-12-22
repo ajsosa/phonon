@@ -25,7 +25,9 @@
       <description>Map of action names to GTK key values (u32). Use 0 to clear/unbind.</description>
     </key>
     <key name="dock-marquee" type="b">
-      <default>false</default> 
+      <default>false</default>
+      <summary>Permanently dock the marquee</summary>
+      <description>When true, the marquee stays docked into the layout at the bottom of the window. When false (default), it floats as an overlay and docks only when a list is scrolled to its bottom.</description>
     </key>
   </schema>
 </schemalist>

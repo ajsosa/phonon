@@ -138,6 +138,7 @@ list.zebra-list row:active {
   /* background-color: color-mix(in srgb, var(--background-color-2) 50%, transparent); */
   background: transparent;
   border-radius: 0;
+  backdrop-filter: none;
 }
 
 button.small,

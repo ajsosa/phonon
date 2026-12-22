@@ -31,18 +31,12 @@ enum State {
     Undocking,
 }
 
-/// Controls the marquee's floating/docked behavior.
-///
-/// The marquee normally floats as an overlay child of the window overlay.
-/// When either the artist list or the discography list is scrolled to its
-/// bottom, the marquee docks into the layout: the `marquee_dock` box below
-/// the split view grows to the marquee's content height while the marquee's
-/// own margins morph from the floating pill insets to zero (flush bar), and
-/// at the end of the animation the marquee is reparented from the overlay
-/// into the dock box (the two occupy the same rectangle, so the swap is
-/// pixel-seamless). The `docked` CSS class is toggled alongside, so GTK's
-/// CSS transitions morph the background/border in sync. Scrolling the docked
-/// list back up by at least half a page undocks it the same way in reverse.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DockMode {
+    Float,
+    Permanent,
+}
+
 #[derive(Debug)]
 pub struct MarqueeDock {
     overlay: gtk::Overlay,
@@ -50,24 +44,19 @@ pub struct MarqueeDock {
     marquee: Marquee,
     adj_artist: Adjustment,
     adj_disc: Adjustment,
-    /// The two watched lists, used to measure their true content height
-    /// (the adjustment's `upper` can be clamped for short content).
     sw_artist: SmoothScrolledWindow,
     sw_disc: SmoothScrolledWindow,
     state: Cell<State>,
     docked_source: Cell<Option<ListSource>>,
-    /// Set when the discography content is being replaced: the dock decision
-    /// is deferred until the new content has been laid out (its next
-    /// adjustment signal), then applied by `after_content_change`.
     content_pending: Cell<bool>,
     timer: RefCell<Option<SourceId>>,
     remaining_ms: Cell<f64>,
     from_h: Cell<f64>,
     to_h: Cell<f64>,
-    /// The marquee's margins while floating (start, end, bottom), captured
-    /// from the widget when docking begins. The dock morph animates between
-    /// these and zero.
     float_margins: Cell<(i32, i32, i32)>,
+    m_from: Cell<(i32, i32, i32)>,
+    m_to: Cell<(i32, i32, i32)>,
+    mode: Cell<DockMode>,
     this: RefCell<Option<Rc<MarqueeDock>>>,
 }
 
@@ -80,7 +69,13 @@ impl MarqueeDock {
         adj_disc: &Adjustment,
         sw_artist: &SmoothScrolledWindow,
         sw_disc: &SmoothScrolledWindow,
+        mode: DockMode,
     ) -> Rc<Self> {
+        let float_margins = (
+            marquee.margin_start(),
+            marquee.margin_end(),
+            marquee.margin_bottom(),
+        );
         let me = Rc::new(Self {
             overlay: overlay.clone(),
             dock: dock.clone(),
@@ -96,18 +91,21 @@ impl MarqueeDock {
             remaining_ms: Cell::new(0.0),
             from_h: Cell::new(0.0),
             to_h: Cell::new(0.0),
-            float_margins: Cell::new((0, 0, 0)),
+            float_margins: Cell::new(float_margins),
+            m_from: Cell::new((0, 0, 0)),
+            m_to: Cell::new((0, 0, 0)),
+            mode: Cell::new(mode),
             this: RefCell::new(None),
         });
         *me.this.borrow_mut() = Some(Rc::clone(&me));
         me.wire();
+        if mode == DockMode::Permanent {
+            me.dock(ListSource::Artist);
+        }
         me
     }
 
     fn wire(self: &Rc<Self>) {
-        // NOTE: `GtkAdjustment::changed` is NOT emitted for value updates
-        // (only for batched non-value property changes), so scroll position
-        // must be watched via `value-changed`.
         let me = self.clone();
         self.adj_artist.connect_value_changed(move |adj| {
             me.evaluate(adj, ListSource::Artist);
@@ -118,7 +116,6 @@ impl MarqueeDock {
             me.evaluate(adj, ListSource::Discography);
         });
 
-        // Re-evaluate when the content size changes.
         let me = self.clone();
         self.adj_artist
             .connect_notify_local(Some("upper"), move |adj, _| {
@@ -131,10 +128,6 @@ impl MarqueeDock {
                 me.evaluate(adj, ListSource::Discography);
             });
 
-        // While the dock grows, the watched list's viewport shrinks; keep it
-        // bottom-anchored so its content slides up instead of slipping out.
-        // While floating, a page-size change (window resize) can put a list
-        // into the obscured-but-fits catch-22, so re-check for that too.
         let me = self.clone();
         self.adj_artist
             .connect_notify_local(Some("page-size"), move |adj, _| {
@@ -150,19 +143,28 @@ impl MarqueeDock {
             });
     }
 
-    /// Called when the selected artist changes (discography content replaced).
-    ///
-    /// The swap invalidates the discography list's scroll metrics, so the
-    /// dock decision is deferred until the new content has been laid out
-    /// (its next adjustment signal), then applied by `after_content_change`.
     pub fn on_content_changed(&self) {
         self.content_pending.set(true);
     }
 
+    pub fn set_mode(&self, mode: DockMode) {
+        if self.mode.get() == mode {
+            return;
+        }
+        self.mode.set(mode);
+        match (mode, self.state.get()) {
+            (DockMode::Permanent, State::Floating | State::Undocking) => {
+                self.dock(ListSource::Artist);
+            }
+            (DockMode::Float, State::Docked | State::Undocking | State::Docking) => {
+                self.undock();
+            }
+            _ => {}
+        }
+    }
+
     fn evaluate(&self, adj: &Adjustment, source: ListSource) {
         if self.content_pending.get() && source == ListSource::Discography {
-            // The replaced discography content has settled: apply the
-            // content-change rules instead of the normal scroll hysteresis.
             self.content_pending.set(false);
             self.after_content_change();
             return;
@@ -174,12 +176,14 @@ impl MarqueeDock {
                 }
             }
             State::Docked => {
+                if self.mode.get() == DockMode::Permanent {
+                    return;
+                }
                 if Some(source) == self.docked_source.get() {
                     if self.is_far_from_bottom(adj) {
                         self.undock();
                     }
                 } else if self.is_at_bottom(adj) {
-                    // The other list reached the bottom while docked: adopt it.
                     self.docked_source.set(Some(source));
                 }
             }
@@ -187,14 +191,13 @@ impl MarqueeDock {
         }
     }
 
-    /// Decides the dock state once replaced content has been laid out.
-    ///
-    /// Floating: auto-docks if either list fits the viewport but its last
-    /// rows are hidden under the floating marquee (the obscured-but-fits
-    /// catch-22). Docked: stays docked if either list is at its bottom
-    /// (pointing the source at whichever list is), or if either is in the
-    /// obscured-but-fits state; undocks otherwise.
     fn after_content_change(&self) {
+        if self.mode.get() == DockMode::Permanent {
+            if self.state.get() == State::Floating {
+                self.dock(ListSource::Artist);
+            }
+            return;
+        }
         match self.state.get() {
             State::Floating => {
                 if self.is_obscured_but_fits(&self.adj_artist, ListSource::Artist) {
@@ -207,8 +210,6 @@ impl MarqueeDock {
                 let artist_bottom = self.is_at_bottom(&self.adj_artist);
                 let disc_bottom = self.is_at_bottom(&self.adj_disc);
                 if !artist_bottom && !disc_bottom {
-                    // Neither list is at its bottom: stay docked if either is
-                    // in the obscured-but-fits catch-22, else undock.
                     if self.is_obscured_but_fits(&self.adj_artist, ListSource::Artist) {
                         self.docked_source.set(Some(ListSource::Artist));
                     } else if self.is_obscured_but_fits(&self.adj_disc, ListSource::Discography) {
@@ -218,9 +219,7 @@ impl MarqueeDock {
                     }
                     return;
                 }
-                // Re-point the source at a list that is actually at the
-                // bottom, so the hysteresis rules keep applying to the
-                // right list.
+
                 let switch = match self.docked_source.get() {
                     Some(ListSource::Artist) => !artist_bottom && disc_bottom,
                     Some(ListSource::Discography) => artist_bottom && !disc_bottom,
@@ -252,17 +251,12 @@ impl MarqueeDock {
         upper - page - adj.value() > threshold
     }
 
-    /// The list's true content height. The adjustment's `upper` is clamped
-    /// for content shorter than the viewport, so the scrolled window's child
-    /// is measured directly; `upper` is only a fallback.
     fn content_height(&self, source: ListSource) -> f64 {
         let sw = match source {
             ListSource::Artist => &self.sw_artist,
             ListSource::Discography => &self.sw_disc,
         };
         if let Some(child) = sw.inner().child() {
-            // The child's natural height is the true content height, even
-            // when it is zero (an empty list has no rows to obscure).
             let (_, natural, _, _) = child.measure(Orientation::Vertical, -1);
             return natural as f64;
         }
@@ -276,13 +270,7 @@ impl MarqueeDock {
         }
     }
 
-    /// True when the list fits the viewport (nothing to scroll) but its last
-    /// rows are hidden under the floating marquee — unclickable and
-    /// unreachable. Scrollable lists are excluded: the normal
-    /// scroll-to-bottom mechanism docks them.
     fn is_obscured_but_fits(&self, adj: &Adjustment, source: ListSource) -> bool {
-        // The catch-22 only exists while the marquee floats over the list;
-        // while docked it is part of the layout and obscures nothing.
         if self.state.get() != State::Floating {
             return false;
         }
@@ -290,28 +278,17 @@ impl MarqueeDock {
         if page <= SCROLLABLE_EPS {
             return false;
         }
-        // While the dock box is collapsed, the marquee is pinned to the
-        // overlay's bottom edge (valign: end), so it covers the viewport's
-        // bottom `band` pixels: its full vertical footprint. The natural
-        // height (content + margins) is used instead of the allocation so
-        // the check stays valid while a resize is still settling — the
-        // allocation can lag the overlay's new size for a frame or two.
+
         let band = self.marquee_height();
         let content = self.content_height(source);
-        // A list whose true content overflows the viewport is scrollable:
-        // the scroll-to-bottom mechanism docks it. Test the freshly
-        // measured content, not `upper`, because right after a content
-        // swap the adjustment can still carry the previous list's clamped
-        // `upper` and make a long list momentarily look like it fits.
+
         if content > page + SCROLLABLE_EPS {
             return false;
         }
         if adj.upper() - page > SCROLLABLE_EPS {
             return false;
         }
-        // An empty list has no last row to obscure, and a viewport no taller
-        // than the marquee band is a transient layout state, not a real
-        // window size.
+
         content > 0.0 && page > band && content + band > page
     }
 
@@ -343,31 +320,34 @@ impl MarqueeDock {
     }
 
     fn dock(&self, source: ListSource) {
-        // Capture the floating margins from the widget so the morph target
-        // never desyncs from the template's values.
-        self.float_margins.set((
-            self.marquee.margin_start(),
-            self.marquee.margin_end(),
-            self.marquee.margin_bottom(),
-        ));
         self.marquee.add_css_class("docked");
-        // The margins morph to zero, so the dock's target height is the
-        // marquee's content height (natural height minus the bottom margin).
+
         let h = self.marquee_height() - self.float_margins.get().2 as f64;
         self.docked_source.set(Some(source));
-        self.start_anim(0.0, h);
+
+        let from = if self.state.get() == State::Undocking {
+            self.dock.size_request().1.max(0) as f64
+        } else {
+            0.0
+        };
+        self.start_anim(from, h);
     }
 
     fn undock(&self) {
         self.marquee.remove_css_class("docked");
         let h = self.marquee_height();
-        // Pin the dock height before the marquee leaves, so the lists don't
-        // snap down a frame before the shrink animation starts.
-        self.dock.set_size_request(-1, h.round() as i32);
+
+        let from = if self.state.get() == State::Docking {
+            self.dock.size_request().1.max(0) as f64
+        } else {
+            h
+        };
+
+        self.dock.set_size_request(-1, from.round() as i32);
         self.marquee.unparent();
         self.overlay.add_overlay(&self.marquee);
         self.docked_source.set(None);
-        self.start_anim(h, 0.0);
+        self.start_anim(from, 0.0);
     }
 
     fn start_anim(&self, from: f64, to: f64) {
@@ -382,6 +362,15 @@ impl MarqueeDock {
         self.from_h.set(from);
         self.to_h.set(to);
         self.remaining_ms.set(ANIM_DURATION_MS);
+
+        let cur = (
+            self.marquee.margin_start(),
+            self.marquee.margin_end(),
+            self.marquee.margin_bottom(),
+        );
+        let (fs, fe, fb) = self.float_margins.get();
+        self.m_from.set(cur);
+        self.m_to.set(if to > from { (0, 0, 0) } else { (fs, fe, fb) });
 
         let Some(me) = self.this.borrow().clone() else {
             return;
@@ -399,15 +388,7 @@ impl MarqueeDock {
         let h = from + (to - from) * eased;
         self.dock.set_size_request(-1, h.round() as i32);
 
-        // Morph the marquee's margins in sync with the dock height: the
-        // floating pill insets spread out to a flush bar (and back). GTK
-        // cannot animate margins via CSS, so this is driven per-frame.
-        let (fs, fe, fb) = self.float_margins.get();
-        let (m_from, m_to) = if self.state.get() == State::Docking {
-            ((fs, fe, fb), (0, 0, 0))
-        } else {
-            ((0, 0, 0), (fs, fe, fb))
-        };
+        let (m_from, m_to) = (self.m_from.get(), self.m_to.get());
         self.marquee.set_margin_start(lerp(m_from.0, m_to.0, eased));
         self.marquee.set_margin_end(lerp(m_from.1, m_to.1, eased));
         self.marquee
@@ -425,19 +406,16 @@ impl MarqueeDock {
         self.timer.borrow_mut().take();
         match self.state.get() {
             State::Docking => {
-                // Settle the margins exactly at zero (no rounding drift).
                 self.marquee.set_margin_start(0);
                 self.marquee.set_margin_end(0);
                 self.marquee.set_margin_bottom(0);
-                // Reparent the marquee from the overlay into the dock box.
-                // Both occupy the same rectangle, so this is seamless.
                 self.marquee.unparent();
                 self.dock.append(&self.marquee);
                 self.dock.set_size_request(-1, -1);
                 self.state.set(State::Docked);
             }
             State::Undocking => {
-                // Restore the floating margins exactly.
+
                 let (fs, fe, fb) = self.float_margins.get();
                 self.marquee.set_margin_start(fs);
                 self.marquee.set_margin_end(fe);

@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use adw::gdk::Display;
 use color_thief::Color;
 use gio::glib::subclass::types::ObjectSubclassIsExt;
+use gtk::gio::prelude::SettingsExt;
 use gtk::{
     gio::{self, Settings, SettingsBindFlags, SimpleAction},
     glib::{self, Variant, clone},
@@ -16,7 +17,7 @@ use crate::{
     artist_list::ArtistList,
     discography_view::DiscographyView,
     marquee::Marquee,
-    marquee_dock::MarqueeDock,
+    marquee_dock::{DockMode, MarqueeDock},
     models::{MusicLibrary, MusicLoadError},
     mpris::Mpris,
     music_controller::{MusicAction, MusicController, MusicStatus},
@@ -127,6 +128,7 @@ impl Window {
         let music_dir = settings.string("music-dir");
         let volume = settings.double("volume");
         let match_covers = settings.boolean("match-covers");
+        let dock_marquee = settings.boolean("dock-marquee");
 
         settings
             .bind("width", &win, "default-width")
@@ -176,8 +178,8 @@ impl Window {
         let discography_view = DiscographyView::new(action_sender.clone());
         win.imp().main_toolbar.set_content(Some(&discography_view));
 
-        let marqueee = Marquee::new(action_sender.clone(), state_receiever.clone(), &settings);
-        win.imp().overlay.add_overlay(&marqueee);
+        let marquee = Marquee::new(action_sender.clone(), state_receiever.clone(), &settings);
+        win.imp().overlay.add_overlay(&marquee);
 
         let artist_sw = artist_list.scrolled_window();
         let disc_sw = discography_view.scrolled_window();
@@ -192,16 +194,33 @@ impl Window {
             let controller = MarqueeDock::new(
                 &win.imp().overlay.get(),
                 &win.imp().marquee_dock.get(),
-                &marqueee,
+                &marquee,
                 &artist_adj,
                 &disc_adj,
                 &artist_sw,
                 &disc_sw,
+                if dock_marquee {
+                    DockMode::Permanent
+                } else {
+                    DockMode::Float
+                },
             );
+            let controller_rc = controller.clone();
             win.imp()
                 .marquee_controller
                 .set(controller)
                 .expect("Failed to set marquee controller");
+
+            // React to writes of the dock-marquee key (e.g. the marquee
+            // menu toggle) by switching modes live, animated.
+            settings.connect_changed(Some("dock-marquee"), move |settings, _| {
+                let mode = if settings.boolean("dock-marquee") {
+                    DockMode::Permanent
+                } else {
+                    DockMode::Float
+                };
+                controller_rc.set_mode(mode);
+            });
         } else {
             eprintln!("Failed to wire marquee dock: scrolled windows not ready");
         }
@@ -257,6 +276,12 @@ impl Window {
             gio::SimpleAction::new_stateful("cover", None, &Variant::from(match_covers));
         connect_cover_action(&win, &cover_action);
         win.add_action(&cover_action);
+
+        let dock_action =
+            gio::SimpleAction::new_stateful("dock", None, &Variant::from(dock_marquee));
+        connect_dock_action(&win, &dock_action);
+        win.add_action(&dock_action);
+
         let open_folder_action = gio::SimpleAction::new("open-folder", None);
         open_folder_action.connect_activate(clone!(
             #[weak]
@@ -544,27 +569,43 @@ fn select_folder(win: Window) {
     );
 }
 
+fn process_bool_action(action: &SimpleAction, value: Option<&Variant>, default_val: bool) -> bool {
+    let result = match value {
+        Some(v) => {
+            action.set_state(v);
+            v.get::<bool>()
+        }
+        None => None,
+    };
+
+    match result {
+        Some(v) => v,
+        None => {
+            eprintln!("Failed to read bool value from gsettings");
+            default_val
+        }
+    }
+}
+
+fn connect_dock_action(win: &Window, action: &SimpleAction) {
+    action.connect_change_state(clone!(
+        #[weak]
+        win,
+        move |action, value| {
+            let is_active = process_bool_action(action, value, false);
+            if let Some(settings) = win.imp().settings.get() {
+                let _ = settings.set_boolean("dock-marquee", is_active);
+            }
+        }
+    ));
+}
+
 fn connect_cover_action(win: &Window, action: &SimpleAction) {
     action.connect_change_state(clone!(
         #[weak]
         win,
         move |action, value| {
-            let is_active = match value {
-                Some(v) => {
-                    action.set_state(v);
-                    match v.get::<bool>() {
-                        Some(v) => v,
-                        None => {
-                            eprintln!("Failed to read cover theme value from gsettings");
-                            true
-                        }
-                    }
-                }
-                None => {
-                    eprintln!("Failed to read cover theme value from gsettings");
-                    true
-                }
-            };
+            let is_active = process_bool_action(action, value, true);
 
             if is_active {
                 win.imp().main_box.add_css_class("mesh-banner");
