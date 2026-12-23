@@ -75,14 +75,13 @@ pub fn collect_songs(music_dir: PathBuf) -> Result<MusicLibrary, Box<dyn Error>>
                 for album in albums {
                     if let Some(mut songs) = album.songs.take() {
                         songs.sort_by_key(|s| s.track_number);
-                        album.song_count = songs.len() as u32;
                         let mut runtime = 0;
                         songs.iter_mut().enumerate().for_each(|(i, song)| {
                             runtime += song.duration;
                             song.index = (i + index as usize) as u32;
                         });
                         album.runtime = runtime;
-                        index += album.song_count;
+                        index += songs.len() as u32;
                         album.songs = Some(songs);
                     }
                 }
@@ -256,17 +255,14 @@ fn walk_collect_songs(
                 .entry(metadata.album_name.to_string())
                 .or_insert(Album {
                     album_name: metadata.album_name.to_string(),
-                    artist_name: album_artist.to_string(),
                     cover_hash: if metadata.album_name == UNKNOWN_ALBUM {
                         "".to_string()
                     } else {
                         hash.to_string()
                     },
                     release_date: metadata.year as u32,
-                    song_count: 0,
                     runtime: 0,
                     songs: Some(vec![]),
-                    active: false,
                 }),
             None => {
                 eprintln!(

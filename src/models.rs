@@ -55,13 +55,10 @@ impl Display for Artist {
 
 pub struct Album {
     pub album_name: String,
-    pub artist_name: String,
     pub cover_hash: String,
     pub release_date: u32,
-    pub song_count: u32,
     pub runtime: u64,
     pub songs: Option<Vec<Song>>,
-    pub active: bool,
 }
 
 impl Display for Album {
@@ -123,6 +120,13 @@ impl Default for SongMetadata {
         }
     }
 }
+
+// #[derive(Debug)]
+// pub enum MusicSkipError {
+//     Borrow,
+//     Position,
+//     SongBoundary,
+// }
 
 #[derive(Debug, Clone)]
 pub enum PlayerControlAction {
