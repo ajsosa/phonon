@@ -423,7 +423,7 @@ impl Window {
         self.imp()
             .main_subtitle
             .get()
-            .set_label(format!("{} albums - {} songs", artist.album_count(), song_count).as_str());
+            .set_label(format!("{} Albums - {} Songs", artist.album_count(), song_count).as_str());
 
         if let Some(view) = self.imp().disc_view.get() {
             view.clear();
