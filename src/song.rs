@@ -31,9 +31,6 @@ mod imp {
             glib::ParamSpecString::builder("file-uri")
                 .construct()
                 .build(),
-            glib::ParamSpecString::builder("file-path")
-                .construct()
-                .build(),
             glib::ParamSpecString::builder("song-name")
                 .construct()
                 .build(),
@@ -41,9 +38,6 @@ mod imp {
                 .construct()
                 .build(),
             glib::ParamSpecString::builder("artist-name")
-                .construct()
-                .build(),
-            glib::ParamSpecString::builder("album-artist")
                 .construct()
                 .build(),
             glib::ParamSpecUInt::builder("track-number")
@@ -65,11 +59,9 @@ mod imp {
     pub struct SongObj {
         pub index: Cell<u32>,
         pub file_uri: RefCell<PathBuf>,
-        pub file_path: RefCell<PathBuf>,
         pub song_name: RefCell<String>,
         pub album_name: RefCell<String>,
         pub artist_name: RefCell<String>,
-        pub album_artist: RefCell<String>,
         pub peaks: RefCell<Option<Vec<Peak>>>,
         pub track_number: Cell<u32>,
         pub album_song_index: Cell<u32>,
@@ -88,11 +80,9 @@ mod imp {
             Self {
                 index: Cell::new(0),
                 file_uri: RefCell::new(PathBuf::new()),
-                file_path: RefCell::new(PathBuf::new()),
                 song_name: RefCell::new(String::new()),
                 album_name: RefCell::new(String::new()),
                 artist_name: RefCell::new(String::new()),
-                album_artist: RefCell::new(String::new()),
                 peaks: RefCell::new(None),
                 track_number: Cell::new(0),
                 album_song_index: Cell::new(0),
@@ -132,10 +122,6 @@ mod imp {
                     Ok(val) => *self.file_uri.borrow_mut() = PathBuf::from(val),
                     Err(e) => print_gobject_prop_set_err_or_none(prop.name(), SONG_OBJ, e),
                 },
-                "file-path" => match value.get::<String>() {
-                    Ok(val) => *self.file_path.borrow_mut() = PathBuf::from(val),
-                    Err(e) => print_gobject_prop_set_err_or_none(prop.name(), SONG_OBJ, e),
-                },
                 "song-name" => match value.get() {
                     Ok(val) => *self.song_name.borrow_mut() = val,
                     Err(e) => print_gobject_prop_set_err_or_none(prop.name(), SONG_OBJ, e),
@@ -146,10 +132,6 @@ mod imp {
                 },
                 "artist-name" => match value.get() {
                     Ok(val) => *self.artist_name.borrow_mut() = val,
-                    Err(e) => print_gobject_prop_set_err_or_none(prop.name(), SONG_OBJ, e),
-                },
-                "album-artist" => match value.get() {
-                    Ok(val) => *self.album_artist.borrow_mut() = val,
                     Err(e) => print_gobject_prop_set_err_or_none(prop.name(), SONG_OBJ, e),
                 },
                 "track-number" => match value.get() {
@@ -183,11 +165,9 @@ mod imp {
             match prop.name() {
                 "index" => self.index.get().to_value(),
                 "file-uri" => self.file_uri.borrow().to_str().to_value(),
-                "file-path" => self.file_path.borrow().to_str().to_value(),
                 "song-name" => self.song_name.borrow().to_value(),
                 "album-name" => self.album_name.borrow().to_value(),
                 "artist-name" => self.artist_name.borrow().to_value(),
-                "album-artist" => self.album_artist.borrow().to_value(),
                 "track-number" => self.track_number.get().to_value(),
                 "album-song-index" => self.album_song_index.get().to_value(),
                 "duration" => self.duration.get().to_value(),
@@ -218,19 +198,13 @@ impl SongObj {
         glib::Object::builder()
             .property("index", song.index)
             .property("file-uri", &song.file_uri)
-            .property("file-path", &song.file_path)
             .property("song-name", &song.song_name)
             .property("album-name", &song.album_name)
             .property("artist-name", &song.artist_name)
-            .property("album-artist", &song.album_artist)
             .property("track-number", song.track_number)
             .property("duration", song.duration)
             .property("active", song.active)
             .build()
-    }
-
-    pub fn from_iter<'a, I: Iterator<Item = &'a crate::models::Song>>(iter: I) -> Vec<Self> {
-        iter.map(Self::from_model).collect()
     }
 
     pub fn index(&self) -> u32 {
@@ -239,10 +213,6 @@ impl SongObj {
 
     pub fn file_uri(&self) -> PathBuf {
         PathBuf::from(self.property::<String>("file-uri"))
-    }
-
-    pub fn file_path(&self) -> PathBuf {
-        PathBuf::from(self.property::<String>("file-path"))
     }
 
     pub fn song_name(&self) -> String {
@@ -255,10 +225,6 @@ impl SongObj {
 
     pub fn artist_name(&self) -> String {
         self.property("artist-name")
-    }
-
-    pub fn album_artist(&self) -> String {
-        self.property("album-artist")
     }
 
     pub fn track_number(&self) -> u32 {

@@ -71,11 +71,9 @@ impl Display for Album {
 pub struct Song {
     pub index: u32,
     pub file_uri: String,
-    pub file_path: String,
     pub song_name: String,
     pub album_name: String,
     pub artist_name: String,
-    pub album_artist: String,
     pub cover_hash: String,
     pub track_number: u32,
     pub duration: u64,

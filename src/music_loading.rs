@@ -276,12 +276,10 @@ fn walk_collect_songs(
         if let Some(songs) = album.songs.as_mut() {
             songs.push(Song {
                 index: 0,
-                file_path: file_path.display().to_string(),
                 file_uri: file_path_uri.to_string(),
                 song_name: metadata.song_name.to_string(),
                 album_name: metadata.album_name.to_string(),
                 artist_name: artist_name.to_string(),
-                album_artist: album_artist.to_string(),
                 cover_hash: if metadata.orphan {
                     "".to_string()
                 } else {
