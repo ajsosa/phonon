@@ -294,7 +294,6 @@ impl SongObj {
         if let Some(artist) = self.get_artist_obj() {
             artist.set_active(active);
         }
-        //self.notify("opacity");
     }
 
     pub fn peaks(&self) -> Option<Vec<Peak>> {

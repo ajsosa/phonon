@@ -26,12 +26,6 @@ mod imp {
             glib::ParamSpecString::builder("artist-name")
                 .construct()
                 .build(),
-            glib::ParamSpecString::builder("cover-hash")
-                .construct()
-                .build(),
-            glib::ParamSpecUInt::builder("album-count")
-                .construct()
-                .build(),
             glib::ParamSpecBoolean::builder("active")
                 .construct()
                 .build(),
@@ -42,8 +36,6 @@ mod imp {
     pub struct ArtistObj {
         pub index: Cell<u32>,
         pub artist_name: RefCell<String>,
-        pub cover_hash: RefCell<String>,
-        pub album_count: Cell<u32>,
         pub albums: RefCell<Vec<AlbumObj>>,
         pub active: Cell<bool>,
         pub opacity: Cell<f32>,
@@ -57,9 +49,7 @@ mod imp {
             Self {
                 index: Cell::new(0),
                 artist_name: RefCell::new(String::new()),
-                cover_hash: RefCell::new(String::new()),
                 albums: RefCell::new(vec![]),
-                album_count: Cell::new(0),
                 active: Cell::new(false),
                 opacity: Cell::new(0.0),
                 opacity_binding: RefCell::new(None),
@@ -95,14 +85,6 @@ mod imp {
                     Ok(val) => *self.artist_name.borrow_mut() = val,
                     Err(e) => print_gobject_prop_set_err_or_none(prop.name(), ARTIST_OBJ, e),
                 },
-                "cover-hash" => match value.get() {
-                    Ok(val) => *self.cover_hash.borrow_mut() = val,
-                    Err(e) => print_gobject_prop_set_err_or_none(prop.name(), ARTIST_OBJ, e),
-                },
-                "album-count" => match value.get() {
-                    Ok(val) => self.album_count.set(val),
-                    Err(e) => print_gobject_prop_set_err(prop.name(), ARTIST_OBJ, e),
-                },
                 "active" => match value.get() {
                     Ok(val) => {
                         self.active.set(val);
@@ -122,8 +104,6 @@ mod imp {
             match prop.name() {
                 "index" => self.index.get().to_value(),
                 "artist-name" => self.artist_name.borrow().to_value(),
-                "cover-hash" => self.cover_hash.borrow().to_value(),
-                "album-count" => self.album_count.get().to_value(),
                 "active" => self.active.get().to_value(),
                 "opacity" => self.opacity.get().to_value(),
                 _ => unimplemented!(),
@@ -145,20 +125,8 @@ impl ArtistObj {
         glib::Object::builder()
             .property("index", artist.index as u32)
             .property("artist-name", &artist.artist_name)
-            .property("cover-hash", &artist.cover_hash)
-            .property(
-                "album-count",
-                match &artist.albums_ordered {
-                    None => 0,
-                    Some(a) => a.len() as u32,
-                },
-            )
             .property("active", artist.active)
             .build()
-    }
-
-    pub fn from_iter<'a, I: Iterator<Item = &'a Artist>>(iter: I) -> Vec<Self> {
-        iter.map(Self::from_model).collect()
     }
 
     pub fn index(&self) -> u32 {
@@ -169,12 +137,8 @@ impl ArtistObj {
         self.property("artist-name")
     }
 
-    pub fn cover_hash(&self) -> String {
-        self.property("cover-hash")
-    }
-
     pub fn album_count(&self) -> u32 {
-        self.property("album-count")
+        self.imp().albums.borrow().len() as u32
     }
 
     pub fn is_active(&self) -> bool {
@@ -200,10 +164,6 @@ impl ArtistObj {
 
     pub fn set_playing_image(&self, image: gtk::Image) {
         *self.imp().playing_image.borrow_mut() = Some(image);
-    }
-
-    pub fn get_playing_image(&self) -> Option<gtk::Image> {
-        self.imp().playing_image.borrow().clone()
     }
 
     pub fn add_album(&self, album: AlbumObj) {

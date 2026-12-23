@@ -72,10 +72,6 @@ pub fn collect_songs(music_dir: PathBuf) -> Result<MusicLibrary, Box<dyn Error>>
             artist.albums = None;
 
             if let Some(albums) = artist.albums_ordered.as_mut() {
-                if let Some(a) = albums.last() {
-                    artist.cover_hash = a.cover_hash.to_string()
-                }
-
                 for album in albums {
                     if let Some(mut songs) = album.songs.take() {
                         songs.sort_by_key(|s| s.track_number);
@@ -249,7 +245,6 @@ fn walk_collect_songs(
 
         let artist = artists.entry(artist_key).or_insert(Artist {
             artist_name: album_artist.to_string(),
-            cover_hash: "".to_string(),
             albums: Some(HashMap::new()),
             albums_ordered: None,
             active: false,

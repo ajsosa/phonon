@@ -41,7 +41,6 @@ pub struct Cover {
 
 pub struct Artist {
     pub artist_name: String,
-    pub cover_hash: String,
     pub albums: Option<HashMap<String, Album>>,
     pub albums_ordered: Option<Vec<Album>>,
     pub active: bool,
@@ -124,13 +123,6 @@ impl Default for SongMetadata {
         }
     }
 }
-
-// #[derive(Debug)]
-// pub enum MusicSkipError {
-//     Borrow,
-//     Position,
-//     SongBoundary,
-// }
 
 #[derive(Debug, Clone)]
 pub enum PlayerControlAction {
