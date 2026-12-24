@@ -1,8 +1,6 @@
 use async_channel::Sender;
 use gtk::{
-    gio,
-    glib::{self, clone, object::Cast, subclass::types::ObjectSubclassIsExt},
-    prelude::{BoxExt, ListBoxRowExt, WidgetExt},
+    gio, glib::{self, clone, object::Cast, subclass::types::ObjectSubclassIsExt}, prelude::{AdjustmentExt, BoxExt, ListBoxRowExt, WidgetExt},
 };
 
 use crate::{
@@ -39,6 +37,7 @@ mod imp {
     pub struct DiscographyView {
         pub disc_store: RefCell<gio::ListStore>,
         pub disc_scroll: RefCell<Option<SmoothScrolledWindow>>,
+        pub adjustment: RefCell<Option<gtk::Adjustment>>,
     }
 
     impl Default for DiscographyView {
@@ -46,6 +45,7 @@ mod imp {
             Self {
                 disc_store: RefCell::new(gio::ListStore::new::<AlbumObj>()),
                 disc_scroll: RefCell::new(None),
+                adjustment: RefCell::new(None),
             }
         }
     }
@@ -140,6 +140,7 @@ impl DiscographyView {
         });
 
         scroll_inner.set_child(Some(&list_box));
+        dv.imp().adjustment.replace(Some(scroll_inner.vadjustment()));
 
         dv.imp().disc_store.replace(disc_store);
         dv.imp().disc_scroll.replace(Some(scroll.clone()));
@@ -159,5 +160,11 @@ impl DiscographyView {
 
     pub fn clear(&self) {
         self.imp().disc_store.borrow_mut().remove_all();
+    }
+
+    pub fn reset_scroll(&self) {
+       if let Some(adj) = self.imp().adjustment.borrow().as_ref() {
+            adj.set_value(0.0);
+       } 
     }
 }

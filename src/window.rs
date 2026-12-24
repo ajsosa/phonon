@@ -428,6 +428,7 @@ impl Window {
         if let Some(view) = self.imp().disc_view.get() {
             view.clear();
             view.set_albums(&artist.get_albums());
+            view.reset_scroll();
         }
     }
 
