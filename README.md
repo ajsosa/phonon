@@ -41,8 +41,8 @@ meson install -C build-release
 ```
 I may have missed some packages so please let me know if that was the case.
 
-[!NOTE]
-The first time opening a music directory will be slow. Phonon takes all cover art and resizes them to cache. Subsequent starts are pretty quick.
+>[!NOTE]
+>The first time opening a music directory will be slow. Phonon takes all cover art and resizes them to cache. Subsequent starts are pretty quick.
 
 ## Uninstall
 To uninstall just run the following. You must have the build-release still setup.
