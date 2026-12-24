@@ -26,7 +26,7 @@ For now the only way to install Phonon is to compile from source. You will need 
 sudo dnf install gtk4-devel libadwaita-devel blueprint-compiler gstreamer1-devel gstreamer1-plugins-base-devel gstreamer1-plugins-bad-free-devel
 ```
 
-#### Compiling & Installing
+#### Building & Installing
 
 ```bash
 meson setup build-release --buildtype=release
@@ -40,6 +40,17 @@ meson compile -C build-release
 meson install -C build-release
 ```
 I may have missed some packages so please let me know if that was the case.
+
+[!NOTE]
+The first time opening a music directory will be slow. Phonon takes all cover art and resizes them to cache. Subsequent starts are pretty quick.
+
+## Uninstall
+To uninstall just run the following. You must have the build-release still setup.
+
+```bash
+sudo ninja -C build-release uninstall
+```
+
 #### Releases
 I'll try to publish a compiled release in the near future.
 
