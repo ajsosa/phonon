@@ -15,6 +15,7 @@ use gtk::{
 use std::thread;
 
 use crate::key_rebind::KeyRebind;
+use crate::marquee_dock::DockPanels;
 use crate::models::{
     GS_CURRENT_SONG, GS_DOCK_MARQUEE, GS_HEIGHT, GS_KEYBINDS, GS_MATCH_COVERS, GS_MUSIC_DIR,
     GS_VOLUME, GS_WIDTH, KEYBIND_NEXT_ALBUM_KEY, KEYBIND_NEXT_SONG_KEY, KEYBIND_PLAY_KEY,
@@ -244,22 +245,20 @@ impl Window {
 
         let artist_sw = artist_list.scrolled_window();
         let disc_sw = discography_view.scrolled_window();
-        let artist_adj = artist_sw.as_ref().map(|s| s.inner().vadjustment());
-        let disc_adj = disc_sw.as_ref().map(|s| s.inner().vadjustment());
 
-        if let Some(artist_adj) = artist_adj
-            && let Some(disc_adj) = disc_adj
-            && let Some(artist_sw) = artist_sw
+        if let Some(artist_sw) = artist_sw
             && let Some(disc_sw) = disc_sw
         {
+            let panels = DockPanels {
+                artist: artist_sw.clone(),
+                discography: disc_sw.clone(),
+            };
+
             let controller = MarqueeDock::new(
                 &win.imp().overlay.get(),
                 &win.imp().marquee_dock.get(),
                 &marquee,
-                &artist_adj,
-                &disc_adj,
-                &artist_sw,
-                &disc_sw,
+                panels,
                 if dock_marquee {
                     DockMode::Permanent
                 } else {

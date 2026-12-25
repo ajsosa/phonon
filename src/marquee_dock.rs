@@ -37,13 +37,16 @@ pub enum DockMode {
     Permanent,
 }
 
+pub struct DockPanels {
+    pub artist: SmoothScrolledWindow,
+    pub discography: SmoothScrolledWindow,
+}
+
 #[derive(Debug)]
 pub struct MarqueeDock {
     overlay: gtk::Overlay,
     dock: gtk::Box,
     marquee: Marquee,
-    adj_artist: Adjustment,
-    adj_disc: Adjustment,
     sw_artist: SmoothScrolledWindow,
     sw_disc: SmoothScrolledWindow,
     state: Cell<State>,
@@ -65,10 +68,7 @@ impl MarqueeDock {
         overlay: &gtk::Overlay,
         dock: &gtk::Box,
         marquee: &Marquee,
-        adj_artist: &Adjustment,
-        adj_disc: &Adjustment,
-        sw_artist: &SmoothScrolledWindow,
-        sw_disc: &SmoothScrolledWindow,
+        panels: DockPanels,
         mode: DockMode,
     ) -> Rc<Self> {
         let float_margins = (
@@ -80,10 +80,8 @@ impl MarqueeDock {
             overlay: overlay.clone(),
             dock: dock.clone(),
             marquee: marquee.clone(),
-            adj_artist: adj_artist.clone(),
-            adj_disc: adj_disc.clone(),
-            sw_artist: sw_artist.clone(),
-            sw_disc: sw_disc.clone(),
+            sw_artist: panels.artist,
+            sw_disc: panels.discography,
             state: Cell::new(State::Floating),
             docked_source: Cell::new(None),
             content_pending: Cell::new(false),
@@ -107,40 +105,39 @@ impl MarqueeDock {
 
     fn wire(self: &Rc<Self>) {
         let me = self.clone();
-        self.adj_artist.connect_value_changed(move |adj| {
-            me.evaluate(adj, ListSource::Artist);
+        let artist_adj = self.adj_for(ListSource::Artist);
+        let disc_adj = self.adj_for(ListSource::Discography);
+
+        artist_adj.connect_value_changed(move |_| {
+            me.evaluate(ListSource::Artist);
         });
 
         let me = self.clone();
-        self.adj_disc.connect_value_changed(move |adj| {
-            me.evaluate(adj, ListSource::Discography);
+        disc_adj.connect_value_changed(move |_| {
+            me.evaluate(ListSource::Discography);
         });
 
         let me = self.clone();
-        self.adj_artist
-            .connect_notify_local(Some("upper"), move |adj, _| {
-                me.evaluate(adj, ListSource::Artist);
-            });
+        artist_adj.connect_notify_local(Some("upper"), move |_, _| {
+            me.evaluate(ListSource::Artist);
+        });
 
         let me = self.clone();
-        self.adj_disc
-            .connect_notify_local(Some("upper"), move |adj, _| {
-                me.evaluate(adj, ListSource::Discography);
-            });
+        disc_adj.connect_notify_local(Some("upper"), move |_, _| {
+            me.evaluate(ListSource::Discography);
+        });
 
         let me = self.clone();
-        self.adj_artist
-            .connect_notify_local(Some("page-size"), move |adj, _| {
-                me.reanchor(adj, ListSource::Artist);
-                me.maybe_dock_if_obscured(adj, ListSource::Artist);
-            });
+        artist_adj.connect_notify_local(Some("page-size"), move |_, _| {
+            me.reanchor(ListSource::Artist);
+            me.maybe_dock_if_obscured(ListSource::Artist);
+        });
 
         let me = self.clone();
-        self.adj_disc
-            .connect_notify_local(Some("page-size"), move |adj, _| {
-                me.reanchor(adj, ListSource::Discography);
-                me.maybe_dock_if_obscured(adj, ListSource::Discography);
-            });
+        disc_adj.connect_notify_local(Some("page-size"), move |_, _| {
+            me.reanchor(ListSource::Discography);
+            me.maybe_dock_if_obscured(ListSource::Discography);
+        });
     }
 
     pub fn on_content_changed(&self) {
@@ -163,7 +160,7 @@ impl MarqueeDock {
         }
     }
 
-    fn evaluate(&self, adj: &Adjustment, source: ListSource) {
+    fn evaluate(&self, source: ListSource) {
         if self.content_pending.get() && source == ListSource::Discography {
             self.content_pending.set(false);
             self.after_content_change();
@@ -171,7 +168,7 @@ impl MarqueeDock {
         }
         match self.state.get() {
             State::Floating => {
-                if self.is_at_bottom(adj) || self.is_obscured_but_fits(adj, source) {
+                if self.is_at_bottom(source) || self.is_obscured_but_fits(source) {
                     self.dock(source);
                 }
             }
@@ -180,10 +177,10 @@ impl MarqueeDock {
                     return;
                 }
                 if Some(source) == self.docked_source.get() {
-                    if self.is_far_from_bottom(adj) {
+                    if self.is_far_from_bottom(source) {
                         self.undock();
                     }
-                } else if self.is_at_bottom(adj) {
+                } else if self.is_at_bottom(source) {
                     self.docked_source.set(Some(source));
                 }
             }
@@ -200,19 +197,19 @@ impl MarqueeDock {
         }
         match self.state.get() {
             State::Floating => {
-                if self.is_obscured_but_fits(&self.adj_artist, ListSource::Artist) {
+                if self.is_obscured_but_fits(ListSource::Artist) {
                     self.dock(ListSource::Artist);
-                } else if self.is_obscured_but_fits(&self.adj_disc, ListSource::Discography) {
+                } else if self.is_obscured_but_fits(ListSource::Discography) {
                     self.dock(ListSource::Discography);
                 }
             }
             State::Docked => {
-                let artist_bottom = self.is_at_bottom(&self.adj_artist);
-                let disc_bottom = self.is_at_bottom(&self.adj_disc);
+                let artist_bottom = self.is_at_bottom(ListSource::Artist);
+                let disc_bottom = self.is_at_bottom(ListSource::Discography);
                 if !artist_bottom && !disc_bottom {
-                    if self.is_obscured_but_fits(&self.adj_artist, ListSource::Artist) {
+                    if self.is_obscured_but_fits(ListSource::Artist) {
                         self.docked_source.set(Some(ListSource::Artist));
-                    } else if self.is_obscured_but_fits(&self.adj_disc, ListSource::Discography) {
+                    } else if self.is_obscured_but_fits(ListSource::Discography) {
                         self.docked_source.set(Some(ListSource::Discography));
                     } else {
                         self.undock();
@@ -238,13 +235,15 @@ impl MarqueeDock {
         }
     }
 
-    fn is_at_bottom(&self, adj: &Adjustment) -> bool {
+    fn is_at_bottom(&self, source: ListSource) -> bool {
+        let adj = self.adj_for(source);
         let upper = adj.upper();
         let page = adj.page_size();
         upper - page > SCROLLABLE_EPS && adj.value() + page >= upper - BOTTOM_EPS
     }
 
-    fn is_far_from_bottom(&self, adj: &Adjustment) -> bool {
+    fn is_far_from_bottom(&self, source: ListSource) -> bool {
+        let adj = self.adj_for(source);
         let upper = adj.upper();
         let page = adj.page_size();
         let threshold = (page * HYSTERESIS_FRACTION).max(HYSTERESIS_MIN);
@@ -263,14 +262,15 @@ impl MarqueeDock {
         self.adj_for(source).upper()
     }
 
-    fn adj_for(&self, source: ListSource) -> &Adjustment {
+    fn adj_for(&self, source: ListSource) -> Adjustment {
         match source {
-            ListSource::Artist => &self.adj_artist,
-            ListSource::Discography => &self.adj_disc,
+            ListSource::Artist => self.sw_artist.inner().vadjustment(),
+            ListSource::Discography => self.sw_disc.inner().vadjustment(),
         }
     }
 
-    fn is_obscured_but_fits(&self, adj: &Adjustment, source: ListSource) -> bool {
+    fn is_obscured_but_fits(&self, source: ListSource) -> bool {
+        let adj = self.adj_for(source);
         if self.state.get() != State::Floating {
             return false;
         }
@@ -292,16 +292,17 @@ impl MarqueeDock {
         content > 0.0 && page > band && content + band > page
     }
 
-    fn maybe_dock_if_obscured(&self, adj: &Adjustment, source: ListSource) {
+    fn maybe_dock_if_obscured(&self, source: ListSource) {
         if self.state.get() != State::Floating {
             return;
         }
-        if self.is_obscured_but_fits(adj, source) {
+        if self.is_obscured_but_fits(source) {
             self.dock(source);
         }
     }
 
-    fn reanchor(&self, adj: &Adjustment, source: ListSource) {
+    fn reanchor(&self, source: ListSource) {
+        let adj = self.adj_for(source);
         if self.state.get() != State::Docking {
             return;
         }
