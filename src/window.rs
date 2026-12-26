@@ -569,6 +569,9 @@ impl Window {
 
     fn load_music_done(&self, is_from_dialog: bool) -> Result<(), MusicLoadError> {
         if self.imp().songs.borrow().is_empty() {
+            if let Some(settings) = self.imp().settings.get() {
+                let _ = settings.set_string(GS_MUSIC_DIR, "");
+            }
             return Err(MusicLoadError::NoSongsFound);
         }
 
