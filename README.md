@@ -57,8 +57,3 @@ Phonon currently does NOT read embedded images in music files.
 ```
 
 Music with missing metadata will get grouped into an `Unknown` bucket.
-
-## Cached Data
-Phonon stores its cache in `~/.cache/phonon`. There is currently no way to clear the cache within Phonon.
-
-For the moment, should you wish to update any cover art, you will have to delete it from the cache manually.
