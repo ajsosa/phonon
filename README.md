@@ -39,7 +39,7 @@ flatpak install --user phonon-v0.1.0-x86_64.flatpak
 You can uninstall the flatpak with the following command.
 
 ```bash
-To uninstall just run the following. You must have the build-release still setup.
+flatpak uninstall io.binarysystem.phonon
 ```
 
 ## Music Library Structure
